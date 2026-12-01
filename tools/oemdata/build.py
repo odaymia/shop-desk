@@ -87,42 +87,59 @@ def number(v):
 SAYS_NOTHING = ("", "unverified")
 
 def convert(make, workbooks, out):
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import adapters
     strings, index = [], {}
     def S(v):
         v = (v or "").strip()
         if v not in index:
             index[v] = len(strings); strings.append(v)
         return index[v]
-    years, nf, ns, dropped = {}, 0, 0, 0
+    years, count, yearwide = {}, {"f": 0, "s": 0, "dropped": 0}, []
+    g = lambda r, k: (r.get(k) or "").strip() if k else ""
+    def slot(y, m, where):
+        y, m = (y or "").strip(), (m or "").strip()
+        if not re.fullmatch(r"\d{4}", y) or not m: sys.exit(f"row without a year and model in {where}: {y!r} {m!r}")
+        return years.setdefault(y, {}).setdefault(m, {"f": [], "s": []})
+    def add_fluid(r, model, where):
+        if g(r, "Status").lower() in SAYS_NOTHING and not (g(r, "Grade or OEM fluid spec") or g(r, "US qt") or g(r, "Published capacity")):
+            count["dropped"] += 1; return
+        slot(r["Year"], model, where)["f"].append([S(r["Configuration"]), S(r["Component"]), S(r["Grade or OEM fluid spec"]), number(r["US qt"]), S(r["Volume basis"]), S(r["Status"]), S(r["Page or section"]), S(g(r, "Published capacity")), S(g(r, "Notes"))])
+        count["f"] += 1
+    def add_service(r, model, where, code=""):
+        nums = [number(r[k]) for k in ("First miles", "First months", "Repeat miles", "Repeat months")]
+        if g(r, "Status").lower() in SAYS_NOTHING and not (any(nums) or g(r, "OEM action") or g(r, "OEM interval") or g(r, "Severe interval / condition")):
+            count["dropped"] += 1; return
+        slot(r["Year"], model, where)["s"].append([S(r["Configuration"]), S(r["Service"]), S(r["OEM action"]), *nums, S(r["Use condition or notes"]), S(r["Status"]), S(r["Page or section"]), S(code), S(g(r, "OEM interval")), S(g(r, "Severe interval / condition"))])
+        count["s"] += 1
     for wb in workbooks:
         sheets = read_xlsx(wb)
-        fh, fluids = table(sheets, "Fluid specs")
-        sh, services = table(sheets, "Service intervals")
-        model_col = next((h for h in fh if h.lower().endswith(" model")), None)
-        if not model_col: sys.exit(f"no '<make> model' column in Fluid specs: {wb}")
-        code_col = next((h for h in sh if h in ("Schedule code", "Minder code")), None)
-        def slot(r):
-            y, m = r["Year"].strip(), r[model_col].strip()
-            if not re.fullmatch(r"\d{4}", y) or not m: sys.exit(f"row without a year and model in {wb}: {r}")
-            return years.setdefault(y, {}).setdefault(m, {"f": [], "s": []})
-        g = lambda r, k: (r.get(k) or "").strip() if k else ""
-        for r in fluids:
-            if g(r, "Status").lower() in SAYS_NOTHING and not (g(r, "Grade or OEM fluid spec") or g(r, "US qt") or g(r, "Published capacity")):
-                dropped += 1; continue
-            slot(r)["f"].append([S(r["Configuration"]), S(r["Component"]), S(r["Grade or OEM fluid spec"]), number(r["US qt"]), S(r["Volume basis"]), S(r["Status"]), S(r["Page or section"]), S(g(r, "Published capacity")), S(g(r, "Notes"))])
-            nf += 1
-        for r in services:
-            nums = [number(r[k]) for k in ("First miles", "First months", "Repeat miles", "Repeat months")]
-            if g(r, "Status").lower() in SAYS_NOTHING and not (any(nums) or g(r, "OEM action") or g(r, "OEM interval") or g(r, "Severe interval / condition")):
-                dropped += 1; continue
-            slot(r)["s"].append([S(r["Configuration"]), S(r["Service"]), S(r["OEM action"]), *nums, S(r["Use condition or notes"]), S(r["Status"]), S(r["Page or section"]), S(g(r, code_col)), S(g(r, "OEM interval")), S(g(r, "Severe interval / condition"))])
-            ns += 1
+        head = (sheets.get("Fluid specs") or [[]])[0]
+        if head[:1] == ["Year"] and "Configuration" in head:
+            fh, fluids = table(sheets, "Fluid specs")
+            sh, services = table(sheets, "Service intervals")
+            model_col = next((h for h in fh if h.lower().endswith(" model")), None)
+            if not model_col: sys.exit(f"no '<make> model' column in Fluid specs: {wb}")
+            code_col = next((h for h in sh if h in ("Schedule code", "Minder code")), None)
+            for r in fluids: add_fluid(r, r[model_col], wb)
+            for r in services: add_service(r, r[model_col], wb, g(r, code_col))
+        else:
+            # another layout: read into the same shape (adapters.py)
+            fluids, services, wide = adapters.normalize(make, wb, sheets)
+            for r in fluids: add_fluid(r, r["Model"], wb)
+            for r in services: add_service(r, r["Model"], wb)
+            yearwide += wide
+    # a schedule given for every vehicle of a model year goes to each model the research has for that year
+    for r in yearwide:
+        for model in list(years.get(r["Year"], {})): add_service(r, model, "year-wide schedule")
+    nf, ns, dropped = count["f"], count["s"], count["dropped"]
     years = {y: {m: e for m, e in years[y].items() if e["f"] or e["s"]} for y in sorted(years)}
     years = {y: ms for y, ms in years.items() if ms}
     data = {"make": make, "built": datetime.date.today().isoformat(), "strings": strings, "years": years}
     with open(out, "w") as f: json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     n_models = sum(len(v) for v in years.values())
-    print(f"wrote {out}: {nf} fluid rows, {ns} interval rows ({dropped} empty rows left out), {n_models} year/model entries, years {min(years)}-{max(years)}, {len(strings)} strings")
+    print(f"wrote {os.path.basename(out)}: {nf} fluid rows, {ns} interval rows ({dropped} empty rows left out), {n_models} year/model entries, years {min(years)}-{max(years)} ({len(years)}), {len(strings)} strings")
     return {"make": make, "from": int(min(years)), "to": int(max(years))}
 
 def main():
@@ -141,7 +158,9 @@ def main():
         makes = json.load(open(os.path.join(here, "makes.json")))
         dest = os.path.join(here, "..", "..", "src", "data", "oem")
         cover = []
+        only = opt("--only")
         for m in makes:
+            if only and m["make"].lower() != only.lower(): continue
             books = [os.path.join(root, w) for w in m["workbooks"]]
             missing = [b for b in books if not os.path.exists(b)]
             if missing: sys.exit(f"missing workbook(s) for {m['make']}: {missing}")

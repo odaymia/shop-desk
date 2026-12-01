@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { hasOemData, parseScope, carTraits, applies, oemListings, pickListing, oemView, oemOilSpec, oemSchedule, oemNotOnCar, oemAxles, oemMakesFor, serviceIdOf, useOf, oemCoversYear, oemModels, oemEngineOptions, oemAsks } from "../src/lib/oemData.js";
+import { hasOemData, oemIsPartial, parseScope, carTraits, applies, oemListings, pickListing, oemView, oemOilSpec, oemSchedule, oemNotOnCar, oemAxles, oemMakesFor, serviceIdOf, useOf, oemCoversYear, oemModels, oemEngineOptions, oemAsks } from "../src/lib/oemData.js";
 import { mergeMotorIntervals, serviceStatus, serviceReview, schedFromMerge, applySched, storeDecides, splitDiffByAxle, withServiceSkip, vehicleSkips, skippedServices, splitBySkip, DEFAULT_SERVICE_INTERVALS } from "../src/lib/serviceReview.js";
 import { checklistIdsForServices } from "../src/lib/checklist.js";
 
@@ -65,7 +65,8 @@ test("factory data: only makes there is a file for", () => {
   assert.equal(hasOemData("Honda"), true);
   assert.equal(hasOemData("Mercedes"), true); // the way a shop's records name it
   assert.equal(hasOemData("Chevy"), true);
-  assert.equal(hasOemData("Subaru"), false);
+  assert.equal(hasOemData("Subaru"), true);
+  assert.equal(hasOemData("Volkswagen"), false);
   assert.equal(hasOemData(""), false);
 });
 
@@ -311,12 +312,15 @@ const shipped = () => fs.readdirSync(new URL("../src/data/oem/", import.meta.url
 
 test("the shipped files: every row reads, and each make is offered for exactly its years", () => {
   const files = shipped();
-  assert.equal(files.length, 16);
+  assert.equal(files.length, 30);
   for (const real of files) {
     assert.equal(hasOemData(real.make), true, real.make);
     const ys = Object.keys(real.years).map(Number);
     const offered = (y) => oemMakesFor(y).includes(real.make);
-    assert.deepEqual([offered(Math.min(...ys)), offered(Math.max(...ys)), offered(Math.min(...ys) - 1), offered(Math.max(...ys) + 1)], [true, true, false, false], real.make);
+    /* research of a whole lineup puts the make on the list for its years;
+       research of part of one never does (the usual lists still carry it) */
+    const whole = !oemIsPartial(real.make);
+    assert.deepEqual([offered(Math.min(...ys)), offered(Math.max(...ys)), offered(Math.min(...ys) - 1), offered(Math.max(...ys) + 1)], [whole, whole, false, false], real.make);
     const n = real.strings.length;
     for (const [year, models] of Object.entries(real.years)) {
       assert.match(year, /^20\d\d$/);

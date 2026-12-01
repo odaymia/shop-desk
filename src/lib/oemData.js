@@ -40,6 +40,20 @@ const LOADERS = {
   nissan: () => import("../data/oem/nissan.json"),
   ram: () => import("../data/oem/ram.json"),
   toyota: () => import("../data/oem/toyota.json"),
+  buick: () => import("../data/oem/buick.json"),
+  cadillac: () => import("../data/oem/cadillac.json"),
+  hummer: () => import("../data/oem/hummer.json"),
+  lincoln: () => import("../data/oem/lincoln.json"),
+  mazda: () => import("../data/oem/mazda.json"),
+  mercury: () => import("../data/oem/mercury.json"),
+  mini: () => import("../data/oem/mini.json"),
+  oldsmobile: () => import("../data/oem/oldsmobile.json"),
+  pontiac: () => import("../data/oem/pontiac.json"),
+  porsche: () => import("../data/oem/porsche.json"),
+  saturn: () => import("../data/oem/saturn.json"),
+  scion: () => import("../data/oem/scion.json"),
+  subaru: () => import("../data/oem/subaru.json"),
+  volvo: () => import("../data/oem/volvo.json"),
 };
 const cache = {};
 const alnum = (s) => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -69,10 +83,28 @@ const COVERAGE = {
   nissan: { name: "Nissan", ...ALL_YEARS },
   ram: { name: "Ram", from: 2010, to: 2026 },
   toyota: { name: "Toyota", ...ALL_YEARS },
+  /* `partial`: the research has some of this make's models and years, not
+     the whole lineup, so it adds to the model list instead of replacing it */
+  buick: { name: "Buick", from: 2005, to: 2026, partial: true },
+  cadillac: { name: "Cadillac", from: 2002, to: 2026, partial: true },
+  hummer: { name: "Hummer", from: 2003, to: 2010, partial: true },
+  lincoln: { name: "Lincoln", from: 2006, to: 2026, partial: true },
+  mazda: { name: "Mazda", from: 2000, to: 2026, partial: true },
+  mercury: { name: "Mercury", from: 2004, to: 2011, partial: true },
+  mini: { name: "MINI", from: 2002, to: 2026, partial: true },
+  oldsmobile: { name: "Oldsmobile", from: 2002, to: 2004, partial: true },
+  pontiac: { name: "Pontiac", from: 2002, to: 2010, partial: true },
+  porsche: { name: "Porsche", from: 2000, to: 2026, partial: true },
+  saturn: { name: "Saturn", from: 2004, to: 2010, partial: true },
+  scion: { name: "Scion", from: 2004, to: 2016, partial: true },
+  subaru: { name: "Subaru", ...ALL_YEARS, partial: true },
+  volvo: { name: "Volvo", from: 2000, to: 2026, partial: true },
 };
+/* Does the research cover only part of this make's lineup? */
+export const oemIsPartial = (make) => !!(COVERAGE[makeKey(make)] || {}).partial;
 export const oemMakesFor = (year) => {
   const y = Number(year);
-  return Object.values(COVERAGE).filter((c) => !y || (y >= c.from && y <= c.to)).map((c) => c.name);
+  return Object.values(COVERAGE).filter((c) => !c.partial && (!y || (y >= c.from && y <= c.to))).map((c) => c.name);
 };
 export async function loadOemData(make) {
   const k = makeKey(make);
@@ -199,6 +231,7 @@ export function applies(scope, traits) {
   if (scope.codes.size && traits.codes.size && ![...scope.codes].some((c) => traits.codes.has(c))) return { fit: "no", open };
   if (scope.structured) {
     if (traits.desig && scope.variantKey && !scope.variantKey.includes(traits.desig)) return { fit: "no", open };
+    if (traits.trim && scope.variantKey && scope.variantKey !== traits.trim && !/^all/.test(scope.variantKey)) return { fit: "no", open };
     if (scope.fuel === "ev" && traits.disp) return { fit: "no", open }; // a car with an engine isn't the electric one
     if (traits.diesel === true && scope.fuel !== "diesel") return { fit: "no", open };
   }
@@ -241,7 +274,12 @@ export function oemListings(data, vehicle) {
   const longer = wider.filter((n) => want.startsWith(key(n))).sort((a, b) => b.length - a.length);
   const variants = wider.filter((n) => key(n).startsWith(want)).sort();
   const byName = exact.length ? [...exact, ...variants] : longer.length ? [longer[0]] : variants;
-  if (byName.length || !designationOf(vehicle)) return byName;
+  if (byName.length) return byName;
+  /* a model filed as a bare number under its make ("Mazda", "3") is the
+     listing that spells it out ("Mazda3") */
+  const spelled = names.filter((n) => key(n) === key(data.make) + want);
+  if (spelled.length) return spelled;
+  if (!designationOf(vehicle)) return byName;
   /* filed under a model designation ("328i", "C300") where the research
      lists the model line ("3 Series", "C-Class") and names the designation
      in each configuration */
@@ -328,12 +366,15 @@ export function serviceIdOf(name) {
   if (/spark plug/.test(n)) return "sparkPlugs";
   if (/brake fluid/.test(n)) return "brakeFluid";
   if (/power steering/.test(n)) return "psFluid";
+  if (/cabin air|cabin filter|pollen filter/.test(n)) return "cabinAir";
+  if (/air (cleaner|filter)/.test(n)) return "engineAir";
+  if (/tire rotation|rotate (&|and) inspect tires|rotate tires/.test(n)) return "tireRotate";
   if (/clutch/.test(n)) return "clutch";
   if (/coolant/.test(n)) return /inverter|intercooler|power.?control|battery|fuel cell|traction|stack/.test(n) ? "otherCoolant" : "coolant";
   if (/transfer/.test(n)) return "transfer";
   /* front and rear differentials are separate services with their own
      fluid and interval; a row that names both, or neither, stays general */
-  if (/differential|rear electric drive|rear drive unit/.test(n)) {
+  if (/differential|rear electric drive|rear drive unit|\baxle\b|final drive/.test(n)) {
     const front = /front/.test(n);
     const rear = /rear/.test(n);
     return front === rear ? "diff" : front ? "diffFront" : "diffRear";
@@ -354,7 +395,7 @@ export function useOf(notes) {
   return "normal"; // an unqualified chart entry is the everyday schedule
 }
 
-const REPLACE = /^replace( per (schedule|code))?$/i;
+const REPLACE = /^(replace( per (schedule|code))?|rotate)$/i;
 
 /* One plain interval out of the manual's own words: { miles, months, verb }
    or null. "Every 100,000 mi", "Replace every 30,000 miles or 36 months",
@@ -397,6 +438,10 @@ export function oemView(data, vehicle, pick) {
   const entry = data.years[String(vehicle.year)][L.listing];
   const traits = carTraits(vehicle, pick);
   if (!traits.desig && L.desig) traits.desig = L.desig;
+  /* a car whose trim is one of the versions the research lists for its
+     model ("2.5i Limited") is that version, and no other */
+  const trimKey = alnum(vehicle.submodel);
+  if (trimKey && [...entry.f, ...entry.s].some((r) => parseScope(S[r[0]]).variantKey === trimKey)) traits.trim = trimKey;
   const scopeCache = new Map();
   const scopeOf = (i) => {
     if (!scopeCache.has(i)) scopeCache.set(i, parseScope(S[i]));
@@ -548,7 +593,7 @@ export function oilAmountKind(component, basis) {
   if (/filter (unchanged|retained)/i.test(c) || /without (the |an? |oil )?filter|filter (not|un)changed/i.test(b)) return "without";
   if (/filter changed/i.test(c)) return /bulletin|alternative/i.test(c) ? "unclear" : "with";
   if (!/^engine oil$/i.test(c.trim())) return "unclear";
-  if (/basis not|not (stated|printed|specify|specified)|does not specify|check service basis|verify exact service fill|not light-duty|conflict|misprint|recall|bulletin|dry fill|system capacity|not a (verified|measured)/i.test(b) && !/not dry fill/i.test(b)) return "unclear";
+  if (/basis not|not (stated|printed|specify|specified)|does not specify|check service basis|verify exact service fill|not light-duty|conflict|misprint|recall|bulletin|dry fill|system capacity|not a (verified|measured)|reference only|nominal|not explicit|oem reference only/i.test(b) && !/not dry fill/i.test(b)) return "unclear";
   return "with";
 }
 const oilSpecOf = (spec) => (String(spec || "").match(/\b(ILSAC GF-\d[AB]?|API S[A-Z](?:\/RC)?|JASO GLV-\d|dexos\d?)\b/i) || [])[0] || "";

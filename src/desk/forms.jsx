@@ -3,7 +3,7 @@ import { Modal, Field, Text, Num, fmtPhone } from "./ui.jsx";
 import { decodeVin, isVin } from "../lib/vin.js";
 import { lookupPlate } from "../lib/plate.js";
 import { buildYmme, modelYears } from "../lib/ymme.js";
-import { hasOemData, loadOemData, oemMakesFor, oemCoversYear, oemModels, oemEngineOptions, oemView, oemAsks } from "../lib/oemData.js";
+import { hasOemData, loadOemData, oemMakesFor, oemIsPartial, oemCoversYear, oemModels, oemEngineOptions, oemView, oemAsks } from "../lib/oemData.js";
 import { customerName, vehicleName, activeList, searchText } from "./useShop.js";
 import { realNameError } from "../lib/names.js";
 import { AddressField } from "./AddressField.jsx";
@@ -248,26 +248,36 @@ export function VehicleForm({ initial, customerId, onSave, onClose, onRelease, c
      hybrid, plug-in). Picking one saves exactly which car it is, so the
      factory specs need no questions on the ticket. */
   const researchMake = hasOemData(d.make) ? low(d.make) : "";
-  const [research, setResearch] = useState(null);
+  const [loaded, setLoaded] = useState(null); // { make, data }: the research file, and the make it was loaded for
   useEffect(() => {
     if (!researchMake) return undefined;
     let ok = true;
-    loadOemData(researchMake).then((x) => ok && setResearch(x)).catch(() => {});
+    loadOemData(researchMake).then((x) => ok && setLoaded({ make: researchMake, data: x })).catch(() => {});
     return () => { ok = false; };
   }, [researchMake]);
-  const researched = !!researchMake && !!research && low(research.make) === researchMake && oemCoversYear(research, d.year);
-  const engineChoices = useMemo(() => (researched ? oemEngineOptions(research, d.year, d.model) : []), [researched, research, d.year, d.model]);
+  const research = loaded && loaded.make === researchMake ? loaded.data : null;
+  const hasYear = !!researchMake && !!research && oemCoversYear(research, d.year);
+  /* research that has only some of a make's models adds to the usual lists;
+     research of the whole lineup replaces them */
+  const partial = oemIsPartial(d.make);
+  const researched = hasYear && !partial;
+  const engineChoices = useMemo(() => (hasYear ? oemEngineOptions(research, d.year, d.model) : []), [hasYear, research, d.year, d.model]);
+  const engineResearched = engineChoices.length > 0;
   /* makes: MOTOR's plus the ones this shop has serviced, A–Z. Anything not
      listed can be typed in. */
   const makeOptions = useMemo(() => az(mergeOpts(mergeOpts(mm.on ? mm.makes.map((m) => m.name) : [], ymme.makesFor(d.year)), d.year ? oemMakesFor(d.year) : [])), [mm.on, mm.makes, ymme, d.year]);
   const modelOptions = useMemo(
-    () => (researched ? oemModels(research, d.year) : az(mergeOpts(motorMake ? mm.models.map((m) => m.name) : [], ymme.modelsFor(d.year, d.make)))),
-    [researched, research, motorMake, mm.models, ymme, d.year, d.make]
+    () => {
+      if (researched) return oemModels(research, d.year);
+      const usual = mergeOpts(motorMake ? mm.models.map((m) => m.name) : [], ymme.modelsFor(d.year, d.make));
+      return az(hasYear ? mergeOpts(usual, oemModels(research, d.year)) : usual);
+    },
+    [researched, hasYear, research, motorMake, mm.models, ymme, d.year, d.make]
   );
   /* without research: MOTOR's engines only, when it knows the car; otherwise the shop's own */
   const engineOptions = useMemo(
-    () => (researched ? engineChoices.map((e) => e.label) : mm.veh && (mm.veh.engines || []).length ? mm.veh.engines.map((e) => e.name) : ymme.enginesFor(d.year, d.make, d.model)),
-    [researched, engineChoices, mm.veh, ymme, d.year, d.make, d.model]
+    () => (researched || engineResearched ? engineChoices.map((e) => e.label) : mm.veh && (mm.veh.engines || []).length ? mm.veh.engines.map((e) => e.name) : ymme.enginesFor(d.year, d.make, d.model)),
+    [researched, engineResearched, engineChoices, mm.veh, ymme, d.year, d.make, d.model]
   );
   /* changing the year, make or model starts the car over: what was known
      about the old one (`oem`) no longer holds */
@@ -287,7 +297,7 @@ export function VehicleForm({ initial, customerId, onSave, onClose, onRelease, c
     });
   const setOem = (k) => (v) => setD((x) => ({ ...x, oem: { ...(x.oem || {}), [k]: v || undefined } }));
   /* whether the research needs the drive or transmission to tell this car's rows apart */
-  const asks = useMemo(() => (researched && d.oem && d.oem.listing ? oemAsks(oemView(research, d)) : { drive: false, trans: false }), [researched, research, d]);
+  const asks = useMemo(() => (hasYear && d.oem && d.oem.listing ? oemAsks(oemView(research, d)) : { drive: false, trans: false }), [hasYear, research, d]);
   const askDrive = asks.drive || !!(d.oem && d.oem.drive);
   const askTrans = asks.trans || !!(d.oem && d.oem.trans);
   const plateKey = cfg && cfg.plateApiKey;
@@ -434,9 +444,9 @@ export function VehicleForm({ initial, customerId, onSave, onClose, onRelease, c
         <Field label="Trim">
           <Text value={d.submodel} onChange={set("submodel")} placeholder="SE" />
         </Field>
-        <PickOrType label={researched ? "Engine and type" : "Engine"} value={d.engine} onChange={setEngine} options={engineOptions} placeholder="Engine" />
+        <PickOrType label={researched || engineResearched ? "Engine and type" : "Engine"} value={d.engine} onChange={setEngine} options={engineOptions} placeholder="Engine" />
       </div>
-      {researched && d.oem && d.oem.listing && (askDrive || askTrans) && (
+      {hasYear && d.oem && d.oem.listing && (askDrive || askTrans) && (
         <div className="fldRow">
           {askDrive && (
             <Field label="Drive">
@@ -462,6 +472,11 @@ export function VehicleForm({ initial, customerId, onSave, onClose, onRelease, c
         <p className="legalNote" style={{ margin: "0 0 12px" }}>
           Models and engines for a {d.year} {d.make} come from your owner's-manual research.
           {modelOptions.length && d.model && !engineOptions.length ? " This model isn't in it for this year, so type the engine in." : ""}
+        </p>
+      )}
+      {!researched && engineResearched && (
+        <p className="legalNote" style={{ margin: "0 0 12px" }}>
+          The engines for a {d.year} {d.make} {d.model} come from your owner's-manual research.
         </p>
       )}
       <div className="fldRow">

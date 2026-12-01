@@ -144,5 +144,121 @@
    "Infiniti/Infiniti_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
    "Infiniti/Infiniti_2020-2026_Fluid_Specs_and_Service_Intervals.xlsx"
   ]
+ },
+ {
+  "make": "Buick",
+  "file": "buick.json",
+  "workbooks": [
+   "Buick/Bolt_Badger_Buick_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Cadillac",
+  "file": "cadillac.json",
+  "workbooks": [
+   "Cadillac/Bolt_Badger_Cadillac_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Hummer",
+  "file": "hummer.json",
+  "workbooks": [
+   "Hummer/Bolt_Badger_Hummer_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Oldsmobile",
+  "file": "oldsmobile.json",
+  "workbooks": [
+   "Oldsmobile/Bolt_Badger_Oldsmobile_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Pontiac",
+  "file": "pontiac.json",
+  "workbooks": [
+   "Pontiac/Bolt_Badger_Pontiac_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Saturn",
+  "file": "saturn.json",
+  "workbooks": [
+   "Saturn/Bolt_Badger_Saturn_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Subaru",
+  "file": "subaru.json",
+  "workbooks": [
+   "Subaru/Bolt_Badger_Subaru_US_2000-2009_Research.xlsx",
+   "Subaru/Bolt_Badger_Subaru_US_2010-2019_Research.xlsx",
+   "Subaru/Bolt_Badger_Subaru_US_2020-2025_Research.xlsx",
+   "Subaru/Bolt_Badger_Subaru_US_2026.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "MINI",
+  "file": "mini.json",
+  "workbooks": [
+   "MINI/Bolt_Badger_MINI_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Porsche",
+  "file": "porsche.json",
+  "workbooks": [
+   "Porsche/Bolt_Badger_Porsche_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Mazda",
+  "file": "mazda.json",
+  "workbooks": [
+   "Mazda/Bolt_Badger_Mazda_US_2000-2025_Research.xlsx",
+   "Mazda/Bolt_Badger_Mazda_US_2026.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Scion",
+  "file": "scion.json",
+  "workbooks": [
+   "Scion/Bolt_Badger_Scion_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Lincoln",
+  "file": "lincoln.json",
+  "workbooks": [
+   "Lincoln/Bolt_Badger_Lincoln_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Mercury",
+  "file": "mercury.json",
+  "workbooks": [
+   "Mercury/Bolt_Badger_Mercury_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Volvo",
+  "file": "volvo.json",
+  "workbooks": [
+   "Volvo/Bolt_Badger_Volvo_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
  }
 ]

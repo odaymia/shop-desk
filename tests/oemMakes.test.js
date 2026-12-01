@@ -114,3 +114,27 @@ test("one version's amount never stands in for another whose row is blank", () =
   const hd = see("chevrolet", { year: 2021, make: "Chevrolet", model: "Silverado 2500 HD", engine: "6.6L 8-cyl", ls: { aces: "8Cyl 6.6L Diesel Turbo L5P" } });
   assert.deepEqual([oemOilSpec(hd).grade, oemOilSpec(hd).qt], ["15W-40", 10]);
 });
+
+test("makes researched in other layouts read the same way once converted", () => {
+  // Subaru: the amount is used only where the research verified the with-filter service amount
+  const outback = (extra) => see("subaru", { year: 2019, make: "Subaru", model: "Outback", ...extra });
+  assert.deepEqual([oemOilSpec(outback({ engine: "2.5L 4-cyl" })).grade, oemOilSpec(outback({ engine: "2.5L 4-cyl" })).qt], ["0W-20", 5.1]);
+  assert.equal(oemOilSpec(outback({ engine: "3.6L 6-cyl" })).qt, 6.9);
+  // a schedule given for every vehicle of the year reaches each model; the car's own trim leaves out another car's row
+  const sch = oemSchedule(outback({ engine: "2.5L 4-cyl", submodel: "2.5i Limited" })).services;
+  assert.deepEqual([sch.find((x) => x.forId === "oil").miles, sch.find((x) => x.forId === "sparkPlugs").miles], [6000, 60000]);
+  // a reference capacity is never an amount
+  const sub = file("subaru");
+  const S = sub.strings;
+  for (const models of Object.values(sub.years)) for (const e of Object.values(models)) for (const r of e.f) if (/reference/i.test(S[r[7]])) assert.equal(r[3], null);
+  // a model filed as a bare number under its make
+  const m3 = see("mazda", { year: 2019, make: "Mazda", model: "3", engine: "2.5L 4-cyl" });
+  assert.deepEqual([m3.listing, oemOilSpec(m3).qt], ["Mazda3", 4.8]);
+  // a turbo and a non-turbo of the same size disagree, so nothing is filled in
+  assert.equal(oemOilSpec(see("mazda", { year: 2021, make: "Mazda", model: "CX-5", engine: "2.5L 4-cyl" })), null);
+  // GM's later makes: the engine in the applicability note picks the row
+  assert.equal(oemOilSpec(see("cadillac", { year: 2021, make: "Cadillac", model: "CT5", engine: "2.0L 4-cyl" })).qt, 5.3);
+  // a severe-only interval is special use, never the everyday one
+  const h3 = oemSchedule(see("hummer", { year: 2007, make: "Hummer", model: "H3", engine: "3.7L 5-cyl" })).services.find((x) => x.forId === "trans");
+  assert.deepEqual([h3.miles, h3.severeMiles], [100000, 50000]);
+});

@@ -8,10 +8,12 @@
    record (LubeSoft's `ls.oilQuarts`). Run it before and after touching the
    rules in src/lib/oemData.js or rebuilding a make; the oil agreement should
    not drop. */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { hasOemData, oemView, oemOilSpec, oemSchedule } from "../../src/lib/oemData.js";
 const dir = new URL("../../src/data/oem/", import.meta.url).pathname;
-const files = { bmw: "bmw", chevrolet: "chevrolet", chrysler: "chrysler", dodge: "dodge", ford: "ford", gmc: "gmc", honda: "honda", hyundai: "hyundai", infiniti: "infiniti", jeep: "jeep", kia: "kia", lexus: "lexus", mercedesbenz: "mercedes-benz", mercedes: "mercedes-benz", nissan: "nissan", ram: "ram", toyota: "toyota", gmctrucks: "gmc", nissandatsun: "nissan", jeepeagle: "jeep", chevy: "chevrolet" };
+const files = {}; // make as a shop writes it -> file
+for (const f of readdirSync(dir)) if (f.endsWith(".json")) files[f.replace(/\.json$/, "").replace(/[^a-z0-9]/g, "")] = f.replace(/\.json$/, "");
+Object.assign(files, { mercedes: "mercedes-benz", gmctrucks: "gmc", nissandatsun: "nissan", jeepeagle: "jeep", chevy: "chevrolet" });
 const cache = {}; const load = (mk) => (cache[mk] = cache[mk] || JSON.parse(readFileSync(dir + files[mk] + ".json", "utf8")));
 const key = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 let V = JSON.parse(readFileSync(process.argv[2], "utf8")).vehicles; V = Array.isArray(V) ? V : Object.values(V);

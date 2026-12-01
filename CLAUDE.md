@@ -54,12 +54,26 @@ it touches React, the DOM, or storage.
 
 `src/data/oem/` holds the shop's own research from owner's manuals and the
 manufacturer's maintenance guides, one file per make, loaded only when a car
-of that make is on screen (16 makes, 2000-2026: BMW, Chevrolet, Chrysler,
-Dodge, Ford, GMC, Honda, Hyundai, Infiniti, Jeep, Kia, Lexus, Mercedes-Benz,
-Nissan, Ram from 2010, Toyota). `tools/oemdata/makes.json` lists each make's
-workbooks; rebuild them all with `python3 tools/oemdata/build.py --all
-"<folder of workbooks>"`. A new make also goes in `LOADERS` and `COVERAGE`
-in `src/lib/oemData.js`. The converter keeps rows as written.
+of that make is on screen. Whole lineups, 2000-2026: BMW, Chevrolet,
+Chrysler, Dodge, Ford, GMC, Honda, Hyundai, Infiniti, Jeep, Kia, Lexus,
+Mercedes-Benz, Nissan, Ram (from 2010), Toyota. Part of the lineup
+(`partial` in `COVERAGE`: the research adds to the usual model list, it
+doesn't replace it): Buick, Cadillac, Hummer, Lincoln, Mazda, Mercury, MINI,
+Oldsmobile, Pontiac, Porsche, Saturn, Scion, Subaru, Volvo.
+
+`tools/oemdata/makes.json` lists each make's workbooks; rebuild them all
+with `python3 tools/oemdata/build.py --all "<folder of workbooks>"` (one
+make: add `--only <Make>`). A new make also goes in `LOADERS` and `COVERAGE`
+in `src/lib/oemData.js`. The converter keeps rows as written. Workbooks that
+don't use the standard two sheets are read into the same shape by
+`tools/oemdata/adapters.py`: only a service-fill column becomes an amount,
+a reference capacity never does, and each layout's status words map to the
+standard ones.
+
+Not converted yet (other layouts again, mostly prose values): Volkswagen,
+Acura, Audi, Mitsubishi, Land Rover, Jaguar, Genesis, Suzuki, Saab, Tesla,
+Polestar, Lucid, Rivian, the separate 2026 Toyota workbook, and the Audi and
+Mazda supplements.
 
 The research comes in two wordings and `oemData.js` reads both. Toyota's is
 free text ("2.5L 2AR-FE gas FWD, AWD only") with numeric interval columns.
@@ -71,7 +85,7 @@ interval in its own column.
 After touching the rules or rebuilding a make, run `node
 tools/oemdata/validate.mjs <shop import bundle.json>`: it puts every real
 car through the rules and compares the oil amount with the car's own record.
-Agreement was 97% across 9,558 comparable cars; it should not drop.
+Agreement was 97% across 9,853 comparable cars; it should not drop.
 
 The rules in `oemData.js` come from the research itself and must not be
 loosened:
