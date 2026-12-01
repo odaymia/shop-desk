@@ -98,7 +98,7 @@ const COVERAGE = {
   toyota: { name: "Toyota", ...ALL_YEARS },
   /* `partial`: the research has some of this make's models and years, not
      the whole lineup, so it adds to the model list instead of replacing it */
-  buick: { name: "Buick", from: 2005, to: 2026, partial: true },
+  buick: { name: "Buick", from: 2000, to: 2026, partial: true },
   cadillac: { name: "Cadillac", from: 2002, to: 2026, partial: true },
   hummer: { name: "Hummer", from: 2003, to: 2010, partial: true },
   lincoln: { name: "Lincoln", from: 2006, to: 2026, partial: true },
@@ -106,7 +106,7 @@ const COVERAGE = {
   mercury: { name: "Mercury", from: 2004, to: 2011, partial: true },
   mini: { name: "MINI", from: 2002, to: 2026, partial: true },
   oldsmobile: { name: "Oldsmobile", from: 2002, to: 2004, partial: true },
-  pontiac: { name: "Pontiac", from: 2002, to: 2010, partial: true },
+  pontiac: { name: "Pontiac", from: 2000, to: 2010, partial: true },
   porsche: { name: "Porsche", from: 2000, to: 2026, partial: true },
   saturn: { name: "Saturn", from: 2004, to: 2010, partial: true },
   scion: { name: "Scion", from: 2004, to: 2016, partial: true },
@@ -115,8 +115,8 @@ const COVERAGE = {
   acura: { name: "Acura", from: 2000, to: 2026, partial: true },
   audi: { name: "Audi", from: 2013, to: 2026, partial: true },
   genesis: { name: "Genesis", from: 2020, to: 2026, partial: true },
-  jaguar: { name: "Jaguar", from: 2011, to: 2024, partial: true },
-  landrover: { name: "Land Rover", from: 2000, to: 2023, partial: true },
+  jaguar: { name: "Jaguar", from: 2011, to: 2026, partial: true },
+  landrover: { name: "Land Rover", from: 2000, to: 2026, partial: true },
   lucid: { name: "Lucid", from: 2022, to: 2026, partial: true },
   mitsubishi: { name: "Mitsubishi", from: 2004, to: 2026, partial: true },
   polestar: { name: "Polestar", from: 2020, to: 2026, partial: true },

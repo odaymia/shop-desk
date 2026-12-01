@@ -198,7 +198,7 @@ def fluid_rows(make, places, rows, oil_sheet=False, default_status=""):
     A blank model means every model of that year (less `except`)."""
     out = []
     for r in rows:
-        variant = first(r, "Trim", "Applicability", "Applies to", "Application", "Configuration scope", "Application scope", "Engine or option", "Configuration")
+        variant = first(r, "Trim", "Applicability", "Applies to", "Application", "Configuration scope", "Application scope", "Engine or option", "Configuration", "Scope")
         code = first(r, "Hardware code")
         if code: variant = f"{variant} [{code}]".strip()
         qt = num(first(r, "Service fill US qt", "Service fill US quarts", "Service US qt", "US quarts" if oil_sheet else ""))
@@ -282,7 +282,7 @@ def prose(make, sheets):
         names, _ = models_in(make, raw)
         models = names or ([""] if re.fullmatch(r"all( models)?", raw, re.I) else [raw])
         return [(y, m) for y in years for m in models if y]
-    for name in ("Fluid specs", "Service intervals", "Fluid supplement"):
+    for name in ("Fluid specs", "Service intervals", "Fluid supplement", "OEM roster additions"):
         for r in rows_of(sheets, name):
             component = first(r, "Component", "System")
             what, value = first(r, "Specification or action", "Field"), first(r, "OEM value or timing", "OEM value")
@@ -409,6 +409,16 @@ def normalize(make, path, sheets):
     fluids, services = [], []
     for name, oil in (("Fluid specs", False), ("Selected fluid specs", False), ("EV fluids", False), ("Engine oil with filter", True), ("ICE engine oil", True)):
         fluids += fluid_rows(make, places, rows_of(sheets, name), oil_sheet=oil, default_status="Verified with-filter service amount" if make == "Mazda" and oil else "")
+    # specs with no amounts, one per model and component (Mazda)
+    fluids += fluid_rows(make, places, rows_of(sheets, "OEM fluid references"), default_status="Verified specification")
+    # a sheet the research itself sets apart as reference only (GM owner-manual capacities): shown, never used,
+    # and only where the verified sheet says nothing about that model's component
+    have = {(r["Year"], r["Model"], r["Component"].lower()) for r in fluids}
+    for r in fluid_rows(make, places, rows_of(sheets, "OEM reference only")):
+        if (r["Year"], r["Model"], r["Component"].lower()) in have: continue
+        if r["US qt"]: r["Published capacity"], r["US qt"] = r["Published capacity"] or f"{r['US qt']} US qt (reference)", ""
+        if r["Status"] == "OEM documented" and r["Published capacity"]: r["Status"] = "Reference only"
+        fluids.append(r)
 
     for name in ("Service intervals", "Additional schedules", "EV service intervals"):
         for r in rows_of(sheets, name):

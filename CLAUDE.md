@@ -75,6 +75,9 @@ shape by `tools/oemdata/adapters.py`:
 - prose values (Acura, Audi, Jaguar, Land Rover) stay prose; an oil amount
   is read from one only where the row says with-filter and gives one figure
   in quarts;
+- a sheet the research sets apart as reference only (GM's owner-manual
+  capacities) is shown, never used, and only where the verified sheet says
+  nothing about that model's component;
 - reference-only research (Genesis, the EV makes) and the 2026 Toyota draft
   workbook come in for display: nothing in them is ever prefilled, and the
   draft never displaces a verified row.
