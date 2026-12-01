@@ -32,7 +32,15 @@ function collapse(rows, nameOf, sameAs) {
   for (const g of out) g.split = g.sc && g.sc.structured ? answers[nameOf(g)] > 1 : g.fit === "maybe";
   return out;
 }
-const forWhich = (g) => (g.scopes.length > 3 ? `${g.scopes.slice(0, 3).join("; ")}; and ${g.scopes.length - 3} more` : g.scopes.join("; "));
+/* a part of a configuration the research doesn't give ("any engine") says nothing: leave it out */
+const said = (scope) => {
+  const parts = String(scope || "").split(" · ").filter((p) => !/^any (engine|transmission|drive)$/i.test(p.trim()));
+  return [...new Set(parts)].join(" · ");
+};
+const forWhich = (g) => {
+  const scopes = [...new Set(g.scopes.map(said))];
+  return scopes.length > 3 ? `${scopes.slice(0, 3).join("; ")}; and ${scopes.length - 3} more` : scopes.join("; ");
+};
 
 function Choice({ label, value, options, onChange }) {
   return (
@@ -62,7 +70,7 @@ export function OemSpecsCard({ view, vehicle, oil, onPick }) {
   const live = collapse(view.fluids.filter((r) => !r.na), (r) => r.component, (r) => [r.spec, r.qt, r.basis, r.status, r.published, r.notes].join("|"));
   const none = collapse(view.fluids.filter((r) => r.na), (r) => r.component, () => "");
   const sched = collapse(
-    view.services.filter((r) => !r.na && !r.from && /^(replace|inspect)/i.test(r.action)),
+    view.services.filter((r) => !r.na && !r.from && (r.action || r.text)),
     (r) => r.service,
     (r) => [r.action, r.firstMiles, r.firstMonths, r.repeatMiles, r.repeatMonths, r.text, r.severe, r.notes, r.status].join("|")
   );

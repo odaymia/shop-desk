@@ -127,12 +127,20 @@ def convert(make, workbooks, out):
         else:
             # another layout: read into the same shape (adapters.py)
             fluids, services, wide = adapters.normalize(make, wb, sheets)
-            for r in fluids: add_fluid(r, r["Model"], wb)
-            for r in services: add_service(r, r["Model"], wb)
+            # a draft workbook only fills in models the research so far doesn't have
+            had = {(y, m) for y, ms in years.items() for m in ms}
+            base = lambda m: re.sub(r"\s+(Plug-in Hybrid|Hybrid|Prime|i-FORCE MAX)$", "", m)
+            keep = lambda r: not (r.get("Draft") and ((r["Year"], r["Model"]) in had or (r["Year"], base(r["Model"])) in had))
+            for r in fluids:
+                if keep(r): add_fluid(r, r["Model"], wb)
+            for r in services:
+                if keep(r): add_service(r, r["Model"], wb)
             yearwide += wide
-    # a schedule given for every vehicle of a model year goes to each model the research has for that year
+    # a row given for every vehicle of a model year goes to each model the research has for that year, less the ones it excepts
     for r in yearwide:
-        for model in list(years.get(r["Year"], {})): add_service(r, model, "year-wide schedule")
+        for model in list(years.get(r["Year"], {})):
+            if model in (r.get("Except") or []): continue
+            (add_fluid if "Component" in r else add_service)(r, model, "year-wide row")
     nf, ns, dropped = count["f"], count["s"], count["dropped"]
     years = {y: {m: e for m, e in years[y].items() if e["f"] or e["s"]} for y in sorted(years)}
     years = {y: ms for y, ms in years.items() if ms}

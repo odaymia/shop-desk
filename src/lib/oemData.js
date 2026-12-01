@@ -54,11 +54,24 @@ const LOADERS = {
   scion: () => import("../data/oem/scion.json"),
   subaru: () => import("../data/oem/subaru.json"),
   volvo: () => import("../data/oem/volvo.json"),
+  acura: () => import("../data/oem/acura.json"),
+  audi: () => import("../data/oem/audi.json"),
+  genesis: () => import("../data/oem/genesis.json"),
+  jaguar: () => import("../data/oem/jaguar.json"),
+  landrover: () => import("../data/oem/land-rover.json"),
+  lucid: () => import("../data/oem/lucid.json"),
+  mitsubishi: () => import("../data/oem/mitsubishi.json"),
+  polestar: () => import("../data/oem/polestar.json"),
+  rivian: () => import("../data/oem/rivian.json"),
+  saab: () => import("../data/oem/saab.json"),
+  suzuki: () => import("../data/oem/suzuki.json"),
+  tesla: () => import("../data/oem/tesla.json"),
+  volkswagen: () => import("../data/oem/volkswagen.json"),
 };
 const cache = {};
 const alnum = (s) => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, "");
 /* the names a shop's records use for a make */
-const MAKE_ALIAS = { mercedes: "mercedesbenz", mb: "mercedesbenz", chevy: "chevrolet", gmctrucks: "gmc", nissandatsun: "nissan", jeepeagle: "jeep" };
+const MAKE_ALIAS = { mercedes: "mercedesbenz", mb: "mercedesbenz", chevy: "chevrolet", gmctrucks: "gmc", nissandatsun: "nissan", jeepeagle: "jeep", vw: "volkswagen", rangerover: "landrover" };
 const key = alnum;
 const makeKey = (make) => MAKE_ALIAS[alnum(make)] || alnum(make);
 export const hasOemData = (make) => !!LOADERS[makeKey(make)];
@@ -99,6 +112,19 @@ const COVERAGE = {
   scion: { name: "Scion", from: 2004, to: 2016, partial: true },
   subaru: { name: "Subaru", ...ALL_YEARS, partial: true },
   volvo: { name: "Volvo", from: 2000, to: 2026, partial: true },
+  acura: { name: "Acura", from: 2000, to: 2026, partial: true },
+  audi: { name: "Audi", from: 2013, to: 2026, partial: true },
+  genesis: { name: "Genesis", from: 2020, to: 2026, partial: true },
+  jaguar: { name: "Jaguar", from: 2011, to: 2024, partial: true },
+  landrover: { name: "Land Rover", from: 2000, to: 2023, partial: true },
+  lucid: { name: "Lucid", from: 2022, to: 2026, partial: true },
+  mitsubishi: { name: "Mitsubishi", from: 2004, to: 2026, partial: true },
+  polestar: { name: "Polestar", from: 2020, to: 2026, partial: true },
+  rivian: { name: "Rivian", from: 2022, to: 2026, partial: true },
+  saab: { name: "Saab", from: 2000, to: 2011, partial: true },
+  suzuki: { name: "Suzuki", from: 2007, to: 2013, partial: true },
+  tesla: { name: "Tesla", from: 2008, to: 2026, partial: true },
+  volkswagen: { name: "Volkswagen", from: 2001, to: 2026, partial: true },
 };
 /* Does the research cover only part of this make's lineup? */
 export const oemIsPartial = (make) => !!(COVERAGE[makeKey(make)] || {}).partial;
@@ -137,9 +163,12 @@ function structuredScope(t, segs) {
   }
   const trans = new Set();
   if (/manual|\b\dMT\b/i.test(tr)) trans.add("manual");
-  if (/auto|CVT|IVT|\b\d{1,2}AT\b|tronic|dual-clutch|DCT|PDK|reduction|electric|SPEEDSHIFT|Allison/i.test(tr)) trans.add("auto");
+  if (/auto|CVT|IVT|\b\d{1,2}AT\b|tronic|dual-clutch|DCT|DSG|PDK|reduction|electric|SPEEDSHIFT|Allison/i.test(tr)) trans.add("auto");
   const et = `${variant} ${engine}`;
-  const fuel = /hybrid|\bP?HEV\b|plug-?in|\b4xe\b|energi\b/i.test(et) ? "hybrid" : /\bBEV\b|electric motor|battery.electric|fuel cell|\bFCEV\b/i.test(et) ? "ev" : DIESEL.test(et) ? "diesel" : "gas";
+  /* a row for a gas engine or a diesel ("2.0T BPY or 1.9TDI BRM"), or one that only says what it is not ("not PHEV"), is tied to neither fuel */
+  const mixed = (disp.size > 1 && DIESEL.test(et) && /\bor\b/i.test(et)) || /\bgas(oline)?\s*(\/|,|and|or|&)\s*hybrid|hybrid\s*(\/|,|and|or|&)\s*gas/i.test(et);
+  const says = et.replace(/\b(not|no|non-?|excl\w*|except)\s+(a\s+)?(P?HEV|hybrid|plug-?in)[^;,)]*/gi, " ");
+  const fuel = mixed ? "" : /hybrid|\bP?HEV\b|plug-?in|\b4xe\b|energi\b/i.test(says) ? "hybrid" : /\bBEV\b|electric motor|battery.electric|fuel cell|\bFCEV\b/i.test(engine) ? "ev" : DIESEL.test(et) ? "diesel" : "gas";
   return { text: t, structured: true, variant, variantKey: alnum(variant), engineText: engine, disp, codes: new Set(), drive, alts: null, trans, fuel, only: false, onlyIsDrive: false, qualified: false };
 }
 const DIESEL = /diesel|duramax|power ?stroke|cummins|\bTDI\b|bluetec/i;
@@ -233,7 +262,7 @@ export function applies(scope, traits) {
     if (traits.desig && scope.variantKey && !scope.variantKey.includes(traits.desig)) return { fit: "no", open };
     if (traits.trim && scope.variantKey && scope.variantKey !== traits.trim && !/^all/.test(scope.variantKey)) return { fit: "no", open };
     if (scope.fuel === "ev" && traits.disp) return { fit: "no", open }; // a car with an engine isn't the electric one
-    if (traits.diesel === true && scope.fuel !== "diesel") return { fit: "no", open };
+    if (traits.diesel === true && scope.fuel && scope.fuel !== "diesel") return { fit: "no", open };
   }
   if (scope.fuel === "diesel" && traits.diesel === false) return { fit: "no", open };
   if (scope.fuel === "hybrid" || scope.fuel === "gas") {
@@ -270,8 +299,11 @@ export function oemListings(data, vehicle) {
   const names = Object.keys(year);
   const exact = names.filter((n) => key(n) === want);
   const wider = names.filter((n) => key(n) !== want && (key(n).startsWith(want) || want.startsWith(key(n))));
-  /* "Sienna Van" is a Sienna; but a plain "Prius" is not a "Prius c" */
-  const longer = wider.filter((n) => want.startsWith(key(n))).sort((a, b) => b.length - a.length);
+  /* "Sienna Van" is a Sienna; but a plain "Prius" is not a "Prius c", and a
+     "Range Rover Sport", "Outlander Sport", "Golf R" or "Atlas Cross Sport"
+     is its own car, not a version of the shorter name */
+  const OWN_CAR = /^(sport|cross|evoque|velar|alltrack|sportwagen|g4|phev|evolution|sportback|spyder|recharge|etron|allroad)|^(r|l|xl|max|gt|gti|gli|x|cc)$/;
+  const longer = wider.filter((n) => want.startsWith(key(n)) && !OWN_CAR.test(want.slice(key(n).length))).sort((a, b) => b.length - a.length);
   const variants = wider.filter((n) => key(n).startsWith(want)).sort();
   const byName = exact.length ? [...exact, ...variants] : longer.length ? [longer[0]] : variants;
   if (byName.length) return byName;
@@ -372,6 +404,8 @@ export function serviceIdOf(name) {
   if (/clutch/.test(n)) return "clutch";
   if (/coolant/.test(n)) return /inverter|intercooler|power.?control|battery|fuel cell|traction|stack/.test(n) ? "otherCoolant" : "coolant";
   if (/transfer/.test(n)) return "transfer";
+  /* an axle lock, a coupling or a torque-vectoring unit has its own fluid: not the differential service */
+  if (/\block\b|torque.?(vectoring|splitter)|sport rear axle|bevel box|coupling/.test(n)) return "other";
   /* front and rear differentials are separate services with their own
      fluid and interval; a row that names both, or neither, stays general */
   if (/differential|rear electric drive|rear drive unit|\baxle\b|final drive/.test(n)) {
@@ -406,7 +440,7 @@ const REPLACE = /^(replace( per (schedule|code))?|rotate)$/i;
    applies ("Replace every 25,000 mi for mountain driving"); `severe` reads
    that lead and nothing looser. */
 export function parseInterval(text, severe = false) {
-  const t = String(text || "").toLowerCase().replace(/(\d),(\d{3})/g, "$1$2").replace(/,?\s*whichever (comes|occurs) first/g, "").trim().replace(/\.$/, "");
+  const t = String(text || "").toLowerCase().replace(/(\d),(\d{3})/g, "$1$2").replace(/,?\s*whichever (comes |occurs |is )?first/g, "").trim().replace(/\.$/, "");
   if (!t) return null;
   const miles = [...t.matchAll(/(\d{4,6})\s*(?:mi\b|miles\b)/g)].map((m) => Number(m[1]));
   const time = [...t.matchAll(/(\d{1,3})\s*(months?\b|mo\b|years?\b|yrs?\b)/g)].map((m) => Number(m[1]) * (/^y/.test(m[2]) ? 12 : 1));
@@ -578,7 +612,7 @@ export function gradeOf(spec) {
   if (cut > 0) {
     const [head, tail] = [t.slice(0, cut), t.slice(cut)];
     const first = [...new Set(head.match(/\b\d{1,2}W-\d{1,2}\b/g) || [])];
-    if (first.length === 1 && /temporar|unavailable|permitted|allowed|alternat|below|cold|only (if|where|when)|lower temperature|extreme/i.test(tail)) return first[0];
+    if (first.length === 1 && /temporar|unavailable|not available|permitted|allowed|alternat|below|cold|only (if|where|when)|lower temperature|extreme/i.test(tail)) return first[0];
   }
   return "";
 }
@@ -771,8 +805,15 @@ export function oemEngineOptions(data, year, model) {
     const withCode = new Set(mine.filter((e) => e.code).map((e) => e.disp));
     const engines = mine.filter((e) => e.code || !withCode.has(e.disp));
     if (!engines.length) {
+      /* no engine size anywhere: an electric car, when the rows say so. Rows
+         that simply don't give the size (research by applicability note)
+         offer no choice, and the engine is typed in. */
+      const scopes = texts.map(parseScope);
       const type = typeOf(listing, texts.join(" "), "");
-      found.set(`${listing}||`, { listing, engine: "", code: "", type: type || "Electric", cyl: 0 });
+      const noted = scopes.length > 0 && scopes.every((sc) => sc.structured && /^(any engine|diesel|hybrid|gasoline \/ hybrid)$/i.test(sc.engineText));
+      const electric = scopes.some((sc) => sc.fuel === "ev");
+      const plain = noted && !electric;
+      if (!plain) found.set(`${listing}||`, { listing, engine: "", code: "", type: type || "Electric", cyl: 0 });
       continue;
     }
     for (const e of engines) {

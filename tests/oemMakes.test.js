@@ -138,3 +138,37 @@ test("makes researched in other layouts read the same way once converted", () =>
   const h3 = oemSchedule(see("hummer", { year: 2007, make: "Hummer", model: "H3", engine: "3.7L 5-cyl" })).services.find((x) => x.forId === "trans");
   assert.deepEqual([h3.miles, h3.severeMiles], [100000, 50000]);
 });
+
+test("makes whose sheets have no model column, prose values, or only a draft", () => {
+  // Volkswagen: the models are found in the "applies to" note
+  const atlas = see("volkswagen", { year: 2024, make: "Volkswagen", model: "Atlas", engine: "2.0L 4-cyl" });
+  assert.deepEqual([oemOilSpec(atlas).grade, oemOilSpec(atlas).qt], ["0W-20", 6]);
+  assert.equal(oemSchedule(atlas).services.find((x) => x.forId === "sparkPlugs").miles, 80000);
+  // an amount the research calls "not a service default" is shown, never used
+  assert.equal(oemOilSpec(see("volkswagen", { year: 2019, make: "Volkswagen", model: "Jetta", engine: "1.4L 4-cyl" })), null);
+  // a row for combustion cars doesn't reach the electric one
+  const id4 = see("volkswagen", { year: 2023, make: "Volkswagen", model: "ID.4" });
+  assert.equal(id4.services.some((r) => r.id === "oil" || r.id === "sparkPlugs"), false);
+  assert.deepEqual(oemEngineOptions(file("volkswagen"), 2023, "ID.4").map((o) => o.fuel), ["ev"]);
+  assert.deepEqual(oemEngineOptions(file("volkswagen"), 2024, "Atlas"), []); // the note gives no engine size: it is typed in
+
+  // prose values: the oil amount is read only from a with-filter row that gives one figure in quarts
+  const rdx = see("acura", { year: 2026, make: "Acura", model: "RDX", engine: "2.0L 4-cyl" });
+  assert.deepEqual([oemOilSpec(rdx).grade, oemOilSpec(rdx).qt], ["0W-20", 5]);
+  assert.deepEqual([oemOilSpec(see("audi", { year: 2019, make: "Audi", model: "Q5", engine: "2.0L 4-cyl" })).grade, oemOilSpec(see("audi", { year: 2019, make: "Audi", model: "Q5", engine: "2.0L 4-cyl" })).qt], ["0W-20", 5.5]);
+  assert.equal(oemSchedule(see("jaguar", { year: 2018, make: "Jaguar", model: "XF", engine: "2.0L 4-cyl" })).services.find((x) => x.forId === "oil").miles, 16000);
+
+  // reference-only and draft research is on the card and nowhere else
+  assert.equal(oemOilSpec(see("genesis", { year: 2024, make: "Genesis", model: "GV70", engine: "2.5L 4-cyl" })), null);
+  const camry = see("toyota", { year: 2026, make: "Toyota", model: "Camry", engine: "2.5L 4-cyl Hybrid" });
+  assert.ok(camry.fluids.length > 0 && camry.fluids.every((r) => !r.verified || r.na));
+  assert.equal(oemOilSpec(camry), null);
+  assert.deepEqual(oemSchedule(camry).services, []);
+  // ...and the draft doesn't displace the verified 2026 rows the research already had
+  const rav = see("toyota", { year: 2026, make: "Toyota", model: "RAV4", engine: "2.5L 4-cyl Hybrid" });
+  assert.deepEqual([oemOilSpec(rav).grade, oemOilSpec(rav).qt], ["0W-8", 4.5]);
+
+  // a longer name that is its own car isn't filed under the shorter one
+  assert.equal(see("land-rover", { year: 2022, make: "Land Rover", model: "Range Rover Sport", engine: "3.0L 6-cyl" }), null);
+  assert.equal(see("land-rover", { year: 2022, make: "Land Rover", model: "Range Rover", engine: "3.0L 6-cyl" }).listing, "Range Rover");
+});

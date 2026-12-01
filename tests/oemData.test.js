@@ -66,7 +66,9 @@ test("factory data: only makes there is a file for", () => {
   assert.equal(hasOemData("Mercedes"), true); // the way a shop's records name it
   assert.equal(hasOemData("Chevy"), true);
   assert.equal(hasOemData("Subaru"), true);
-  assert.equal(hasOemData("Volkswagen"), false);
+  assert.equal(hasOemData("VW"), true);
+  assert.equal(hasOemData("Land Rover"), true);
+  assert.equal(hasOemData("Fiat"), false);
   assert.equal(hasOemData(""), false);
 });
 
@@ -312,7 +314,7 @@ const shipped = () => fs.readdirSync(new URL("../src/data/oem/", import.meta.url
 
 test("the shipped files: every row reads, and each make is offered for exactly its years", () => {
   const files = shipped();
-  assert.equal(files.length, 30);
+  assert.equal(files.length, 43);
   for (const real of files) {
     assert.equal(hasOemData(real.make), true, real.make);
     const ys = Object.keys(real.years).map(Number);
@@ -413,7 +415,8 @@ test("adding a car: every choice in every shipped file leads to its own listing"
     for (const year of Object.keys(file.years)) {
       for (const model of oemModels(file, year)) {
         const opts = oemEngineOptions(file, year, model);
-        assert.ok(opts.length > 0, `${file.make} ${year} ${model} has no engine choice`);
+        /* a whole-lineup make always has a choice; research that covers part of a make may not say the engine size */
+        if (!oemIsPartial(file.make)) assert.ok(opts.length > 0, `${file.make} ${year} ${model} has no engine choice`);
         assert.equal(new Set(opts.map((o) => o.label)).size, opts.length, `${file.make} ${year} ${model} has two choices that read the same`);
         for (const o of opts) {
           n++;

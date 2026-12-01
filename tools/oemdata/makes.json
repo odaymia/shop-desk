@@ -4,7 +4,8 @@
   "file": "toyota.json",
   "workbooks": [
    "Toyota/Toyota_2000-2010_Research.xlsx",
-   "Toyota/Toyota_2011-2025_Research.xlsx"
+   "Toyota/Toyota_2011-2025_Research.xlsx",
+   "Toyota/2026_Toyota_Fluids_and_Severe_Service_Intervals.xlsx"
   ]
  },
  {
@@ -225,7 +226,8 @@
   "file": "mazda.json",
   "workbooks": [
    "Mazda/Bolt_Badger_Mazda_US_2000-2025_Research.xlsx",
-   "Mazda/Bolt_Badger_Mazda_US_2026.xlsx"
+   "Mazda/Bolt_Badger_Mazda_US_2026.xlsx",
+   "../Supplements/Mazda/Bolt_Badger_Mazda_MX30_EV_US_2022-2023.xlsx"
   ],
   "partial": true
  },
@@ -258,6 +260,111 @@
   "file": "volvo.json",
   "workbooks": [
    "Volvo/Bolt_Badger_Volvo_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Volkswagen",
+  "file": "volkswagen.json",
+  "workbooks": [
+   "Volkswagen/Bolt_Badger_Volkswagen_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Mitsubishi",
+  "file": "mitsubishi.json",
+  "workbooks": [
+   "Mitsubishi/Bolt_Badger_Mitsubishi_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Acura",
+  "file": "acura.json",
+  "workbooks": [
+   "Acura/Bolt_Badger_Acura_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Audi",
+  "file": "audi.json",
+  "workbooks": [
+   "Audi/Bolt_Badger_Audi_US_2000-2026_Research.xlsx",
+   "../Supplements/Audi/Bolt_Badger_Audi_US_Fluid_Supplement.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Jaguar",
+  "file": "jaguar.json",
+  "workbooks": [
+   "Jaguar/Bolt_Badger_Jaguar_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Land Rover",
+  "file": "land-rover.json",
+  "workbooks": [
+   "Land_Rover/Bolt_Badger_Land_Rover_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Genesis",
+  "file": "genesis.json",
+  "workbooks": [
+   "Genesis/Bolt_Badger_Genesis_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Suzuki",
+  "file": "suzuki.json",
+  "workbooks": [
+   "Suzuki/Bolt_Badger_Suzuki_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Saab",
+  "file": "saab.json",
+  "workbooks": [
+   "Saab/Bolt_Badger_Saab_US_2000-2026_Research.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Tesla",
+  "file": "tesla.json",
+  "workbooks": [
+   "Tesla/Bolt_Badger_Tesla_US_Through_2026.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Polestar",
+  "file": "polestar.json",
+  "workbooks": [
+   "Polestar/Bolt_Badger_Polestar_US_Through_2026.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Lucid",
+  "file": "lucid.json",
+  "workbooks": [
+   "Lucid/Bolt_Badger_Lucid_US_Through_2026.xlsx"
+  ],
+  "partial": true
+ },
+ {
+  "make": "Rivian",
+  "file": "rivian.json",
+  "workbooks": [
+   "Rivian/Bolt_Badger_Rivian_US_Through_2026.xlsx"
   ],
   "partial": true
  }
