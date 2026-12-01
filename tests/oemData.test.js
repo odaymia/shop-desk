@@ -62,7 +62,10 @@ const camry = { id: "v1", year: 2015, make: "Toyota", model: "Camry", engine: "2
 test("factory data: only makes there is a file for", () => {
   assert.equal(hasOemData("Toyota"), true);
   assert.equal(hasOemData("toyota "), true);
-  assert.equal(hasOemData("Honda"), false);
+  assert.equal(hasOemData("Honda"), true);
+  assert.equal(hasOemData("Mercedes"), true); // the way a shop's records name it
+  assert.equal(hasOemData("Chevy"), true);
+  assert.equal(hasOemData("Subaru"), false);
   assert.equal(hasOemData(""), false);
 });
 
@@ -304,39 +307,44 @@ test("service review: the factory schedule goes to the right service, with its r
   assert.equal(applySched(base, note).find((x) => x.id === "coolant").repeatMiles, 50000);
 });
 
-test("the shipped Toyota file: every row reads, and known cars come out right", () => {
-  const real = JSON.parse(fs.readFileSync(new URL("../src/data/oem/toyota.json", import.meta.url), "utf8"));
-  assert.equal(real.make, "Toyota");
-  // the make is offered for exactly the years the file has
-  const ys = Object.keys(real.years).map(Number);
-  assert.deepEqual([oemMakesFor(Math.min(...ys)), oemMakesFor(Math.max(...ys)), oemMakesFor(Math.min(...ys) - 1), oemMakesFor(Math.max(...ys) + 1)], [["Toyota"], ["Toyota"], [], []]);
-  const n = real.strings.length;
-  let fluids = 0;
-  let services = 0;
-  for (const [year, models] of Object.entries(real.years)) {
-    assert.match(year, /^20\d\d$/);
-    for (const m of Object.values(models)) {
-      for (const r of m.f) {
-        fluids++;
-        assert.equal(r.length, 7);
-        assert.ok([0, 1, 2, 4, 5, 6].every((i) => Number.isInteger(r[i]) && r[i] >= 0 && r[i] < n));
-        assert.ok(r[3] === null || (typeof r[3] === "number" && r[3] > 0 && r[3] < 40), `quarts ${r[3]}`);
-      }
-      for (const r of m.s) {
-        services++;
-        assert.equal(r.length, 10);
-        assert.ok([3, 4, 5, 6].every((i) => r[i] === null || (typeof r[i] === "number" && r[i] > 0)));
+const shipped = () => fs.readdirSync(new URL("../src/data/oem/", import.meta.url)).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(new URL(`../src/data/oem/${f}`, import.meta.url), "utf8")));
+
+test("the shipped files: every row reads, and each make is offered for exactly its years", () => {
+  const files = shipped();
+  assert.equal(files.length, 16);
+  for (const real of files) {
+    assert.equal(hasOemData(real.make), true, real.make);
+    const ys = Object.keys(real.years).map(Number);
+    const offered = (y) => oemMakesFor(y).includes(real.make);
+    assert.deepEqual([offered(Math.min(...ys)), offered(Math.max(...ys)), offered(Math.min(...ys) - 1), offered(Math.max(...ys) + 1)], [true, true, false, false], real.make);
+    const n = real.strings.length;
+    for (const [year, models] of Object.entries(real.years)) {
+      assert.match(year, /^20\d\d$/);
+      for (const m of Object.values(models)) {
+        for (const r of m.f) {
+          assert.equal(r.length, 9);
+          assert.ok([0, 1, 2, 4, 5, 6, 7, 8].every((i) => Number.isInteger(r[i]) && r[i] >= 0 && r[i] < n));
+          assert.ok(r[3] === null || (typeof r[3] === "number" && r[3] > 0 && r[3] < 60), `${real.make} quarts ${r[3]}`);
+        }
+        for (const r of m.s) {
+          assert.equal(r.length, 13);
+          assert.ok([3, 4, 5, 6].every((i) => r[i] === null || (typeof r[i] === "number" && r[i] > 0)));
+        }
       }
     }
   }
-  assert.ok(fluids > 4000 && services > 5000);
+});
+
+test("the shipped Toyota file: known cars come out right", () => {
+  const real = JSON.parse(fs.readFileSync(new URL("../src/data/oem/toyota.json", import.meta.url), "utf8"));
+  assert.equal(real.make, "Toyota");
   const car = (year, model, engine, aces, oem) => ({ year, make: "Toyota", model, engine, ls: aces ? { aces } : undefined, oem });
   assert.deepEqual([oemOilSpec(oemView(real, car(2015, "Camry", "2.5L 4-cyl", "4Cyl 2.5L 152 MFI DOHC 2AR-FE 178hp"))).grade, oemOilSpec(oemView(real, car(2015, "Camry", "2.5L 4-cyl", "4Cyl 2.5L 152 MFI DOHC 2AR-FE 178hp"))).qt], ["0W-20", 4.6]);
   assert.equal(oemOilSpec(oemView(real, car(2015, "Camry", "3.5L 6-cyl", "6Cyl 3.5L MFI DOHC 2GR-FE"))).qt, 6.4);
   const rav = oemSchedule(oemView(real, car(2018, "RAV4", "2.5L 4-cyl", "4Cyl 2.5L MFI DOHC 2AR-FE")));
   assert.equal(rav.services.find((x) => x.forId === "oil" && x.serviceType === "Replace").miles, 10000);
   assert.equal(rav.services.some((x) => x.forId === "diff"), false); // drive not known
-  assert.equal(oemView(real, car(2009, "Camry", "2.4L 4-cyl")), null);
+  assert.equal(oemView(real, car(1999, "Camry", "2.2L 4-cyl")), null);
 });
 
 test("by default the factory schedule is shown beside the shop's, and the shop's decides what's due", () => {
@@ -395,22 +403,24 @@ test("adding a car: the choice saved with the car settles which rows are its own
   assert.deepEqual(oemAsks(null), { drive: false, trans: false });
 });
 
-test("adding a car: every choice in the shipped Toyota file leads to its own listing", () => {
-  const real = JSON.parse(fs.readFileSync(new URL("../src/data/oem/toyota.json", import.meta.url), "utf8"));
+test("adding a car: every choice in every shipped file leads to its own listing", () => {
   let n = 0;
-  for (const year of Object.keys(real.years)) {
-    for (const model of oemModels(real, year)) {
-      const opts = oemEngineOptions(real, year, model);
-      assert.ok(opts.length > 0, `${year} ${model} has no engine choice`);
-      assert.equal(new Set(opts.map((o) => o.label)).size, opts.length, `${year} ${model} has two choices that read the same`);
-      for (const o of opts) {
-        n++;
-        const v = oemView(real, { year: Number(year), make: "Toyota", model, engine: o.label, oem: { listing: o.listing, engine: o.engine || undefined, code: o.code || undefined, fuel: o.fuel } });
-        assert.ok(v && v.sure && v.listing === o.listing, `${year} ${model} ${o.label}`);
+  for (const file of shipped()) {
+    for (const year of Object.keys(file.years)) {
+      for (const model of oemModels(file, year)) {
+        const opts = oemEngineOptions(file, year, model);
+        assert.ok(opts.length > 0, `${file.make} ${year} ${model} has no engine choice`);
+        assert.equal(new Set(opts.map((o) => o.label)).size, opts.length, `${file.make} ${year} ${model} has two choices that read the same`);
+        for (const o of opts) {
+          n++;
+          const v = oemView(file, { year: Number(year), make: file.make, model, engine: o.label, oem: { listing: o.listing, engine: o.engine || undefined, code: o.code || undefined, fuel: o.fuel } });
+          assert.ok(v && v.sure && v.listing === o.listing, `${file.make} ${year} ${model} ${o.label}`);
+        }
       }
     }
   }
-  assert.ok(n > 400);
+  assert.ok(n > 9000);
+  const real = shipped().find((f) => f.make === "Toyota");
   assert.deepEqual(oemEngineOptions(real, 2022, "Camry").map((e) => e.label), ["2.5L 4-cyl", "2.5L 4-cyl Hybrid", "3.5L 6-cyl"]);
   assert.deepEqual(oemEngineOptions(real, 2022, "RAV4").map((e) => e.label), ["2.5L 4-cyl", "2.5L 4-cyl Hybrid", "2.5L 4-cyl Plug-in Hybrid"]);
 });

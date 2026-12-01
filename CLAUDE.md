@@ -53,11 +53,25 @@ it touches React, the DOM, or storage.
 ## Factory data (owner's-manual research)
 
 `src/data/oem/` holds the shop's own research from owner's manuals and the
-manufacturer's maintenance guides (Toyota 2011-2026 so far). Rebuild a file
-from its workbook with `python3 tools/oemdata/build.py "<workbook.xlsx>"
-src/data/oem/<make>.json --make <Make>`; add the make to `LOADERS` and its
-model years to `COVERAGE` in `src/lib/oemData.js`. The converter keeps every
-row as written.
+manufacturer's maintenance guides, one file per make, loaded only when a car
+of that make is on screen (16 makes, 2000-2026: BMW, Chevrolet, Chrysler,
+Dodge, Ford, GMC, Honda, Hyundai, Infiniti, Jeep, Kia, Lexus, Mercedes-Benz,
+Nissan, Ram from 2010, Toyota). `tools/oemdata/makes.json` lists each make's
+workbooks; rebuild them all with `python3 tools/oemdata/build.py --all
+"<folder of workbooks>"`. A new make also goes in `LOADERS` and `COVERAGE`
+in `src/lib/oemData.js`. The converter keeps rows as written.
+
+The research comes in two wordings and `oemData.js` reads both. Toyota's is
+free text ("2.5L 2AR-FE gas FWD, AWD only") with numeric interval columns.
+The others write a configuration in parts ("version · engine · transmission
+· drive"), give every version its own row for each fluid and service, and
+write intervals in words ("Every 100,000 mi"), with the severe-service
+interval in its own column.
+
+After touching the rules or rebuilding a make, run `node
+tools/oemdata/validate.mjs <shop import bundle.json>`: it puts every real
+car through the rules and compares the oil amount with the car's own record.
+Agreement was 97% across 9,558 comparable cars; it should not drop.
 
 The rules in `oemData.js` come from the research itself and must not be
 loosened:
@@ -72,6 +86,17 @@ loosened:
 - An inspection is never turned into a replacement. A schedule for special
   use (towing, dust, short trips) stays separate from normal driving.
 - Rows marked unverified are shown as such and never used automatically.
+- Where every version has its own row, a value is used only when every
+  version that could be this car has one and they agree: a turbo's amount
+  never stands in for the base engine whose row is blank or unverified.
+- An oil amount is the oil-change quantity only when it is the with-filter
+  one. A grade is used only when the spec gives one answer ("5W-20 or
+  5W-30", a temperature chart and an approval with no viscosity are not
+  one); without a grade nothing is prefilled.
+- An interval written in words becomes a number only when it is nothing but
+  one plain interval. A monitor ("Replace at Minder display"), a first
+  interval followed by a different one, or anything conditional stays as
+  words on the Factory specs card and never reaches the service review.
 - The shop's own spec for an engine always comes before the factory one.
 - The service review lists replace intervals only, never inspections, and
   shows a special-use interval labelled beside the normal one.

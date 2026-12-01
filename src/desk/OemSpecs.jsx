@@ -13,6 +13,27 @@ const TRANS = { auto: "Automatic", manual: "Manual" };
 const mi = (n) => `${Number(n).toLocaleString()} mi`;
 const when = (miles, months) => [miles ? mi(miles) : "", months ? `${months} mo` : ""].filter(Boolean).join(" / ");
 
+/* Research written version by version repeats the same row for every body
+   style and transmission. Rows that say the same thing are shown once; when
+   versions differ, each answer is shown with the versions it is for. */
+function collapse(rows, nameOf, sameAs) {
+  const groups = new Map();
+  for (const r of rows) {
+    const k = r.sc && r.sc.structured ? `${nameOf(r)}|${sameAs(r)}` : `${nameOf(r)}|${r.scope}|${sameAs(r)}`;
+    if (!groups.has(k)) groups.set(k, { ...r, scopes: [] });
+    const g = groups.get(k);
+    if (!g.scopes.includes(r.scope)) g.scopes.push(r.scope);
+    if (r.fit === "yes") g.fit = "yes";
+  }
+  const out = [...groups.values()];
+  const answers = {};
+  for (const g of out) answers[nameOf(g)] = (answers[nameOf(g)] || 0) + 1;
+  /* one answer for every version: nothing to tell apart */
+  for (const g of out) g.split = g.sc && g.sc.structured ? answers[nameOf(g)] > 1 : g.fit === "maybe";
+  return out;
+}
+const forWhich = (g) => (g.scopes.length > 3 ? `${g.scopes.slice(0, 3).join("; ")}; and ${g.scopes.length - 3} more` : g.scopes.join("; "));
+
 function Choice({ label, value, options, onChange }) {
   return (
     <label className="oemChoice">
@@ -38,9 +59,13 @@ export function OemSpecsCard({ view, vehicle, oil, onPick }) {
   const showDrive = asks("drive") || !!pick.drive;
   const showTrans = asks("trans") || !!pick.trans;
   const showListing = view.listings.length > 1;
-  const live = view.fluids.filter((r) => !r.na);
-  const none = view.fluids.filter((r) => r.na);
-  const sched = view.services.filter((r) => !r.na && /^(replace|inspect)/i.test(r.action));
+  const live = collapse(view.fluids.filter((r) => !r.na), (r) => r.component, (r) => [r.spec, r.qt, r.basis, r.status, r.published, r.notes].join("|"));
+  const none = collapse(view.fluids.filter((r) => r.na), (r) => r.component, () => "");
+  const sched = collapse(
+    view.services.filter((r) => !r.na && !r.from && /^(replace|inspect)/i.test(r.action)),
+    (r) => r.service,
+    (r) => [r.action, r.firstMiles, r.firstMonths, r.repeatMiles, r.repeatMonths, r.text, r.severe, r.notes, r.status].join("|")
+  );
   const set = (k) => (v) => onPick && onPick({ [k]: v || undefined });
 
   return (
@@ -99,15 +124,16 @@ export function OemSpecsCard({ view, vehicle, oil, onPick }) {
           </thead>
           <tbody>
             {live.map((r, i) => (
-              <tr key={i} className={r.fit === "maybe" ? "oemMaybe" : ""}>
+              <tr key={i} className={r.split ? "oemMaybe" : ""}>
                 <td>
                   <b>{r.component}</b>
-                  {r.fit === "maybe" ? <span className="sub oemIf">Only for: {r.scope}</span> : null}
+                  {r.split ? <span className="sub oemIf">Only for: {forWhich(r)}</span> : null}
                 </td>
                 <td>{r.spec}</td>
-                <td className="r num">{r.qt != null ? qtText(r.qt) : "—"}</td>
+                <td className="r num">{r.qt != null ? qtText(r.qt) : r.published || "—"}</td>
                 <td className="muted">
                   {r.basis}
+                  {r.notes ? <span className="sub">{r.notes}</span> : null}
                   {!r.verified ? <span className="sub oemUnv">{r.status}</span> : null}
                   {r.page ? <span className="sub">{r.page}</span> : null}
                 </td>
@@ -125,7 +151,7 @@ export function OemSpecsCard({ view, vehicle, oil, onPick }) {
       </div>
       {none.length > 0 && (
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>
-          Not on this car: {[...new Set(none.map((r) => `${r.component}${r.fit === "maybe" ? ` (${r.scope})` : ""}`))].join(" · ")}
+          Not on this car: {[...new Set(none.map((r) => `${r.component}${r.split || live.some((x) => x.component === r.component) ? ` (${forWhich(r)})` : ""}`))].join(" · ")}
         </p>
       )}
 
@@ -145,17 +171,30 @@ export function OemSpecsCard({ view, vehicle, oil, onPick }) {
               </thead>
               <tbody>
                 {sched.map((r, i) => (
-                  <tr key={i} className={r.fit === "maybe" ? "oemMaybe" : ""}>
+                  <tr key={i} className={r.split ? "oemMaybe" : ""}>
                     <td>
                       <b>{r.service}</b>
-                      {r.fit === "maybe" ? <span className="sub oemIf">Only for: {r.scope}</span> : null}
+                      {r.split ? <span className="sub oemIf">Only for: {forWhich(r)}</span> : null}
                     </td>
                     <td>{r.action}</td>
-                    <td className="num">{when(r.firstMiles, r.firstMonths) || "—"}</td>
-                    <td className="num">{when(r.repeatMiles, r.repeatMonths) || "—"}</td>
+                    {/* an interval the manual gives in words stays in its words */}
+                    {r.text && !(r.sc && r.sc.structured && when(r.firstMiles, r.firstMonths)) ? (
+                      <td colSpan={2}>{r.text}</td>
+                    ) : (
+                      <>
+                        <td className="num">{when(r.firstMiles, r.firstMonths) || "—"}</td>
+                        <td className="num">{when(r.repeatMiles, r.repeatMonths) || "—"}</td>
+                      </>
+                    )}
                     <td className="muted">
                       {r.use === "special" ? <b className="oemSpecial">Special use only. </b> : null}
                       {r.notes}
+                      {r.severe ? (
+                        <span className="sub">
+                          <b className="oemSpecial">Special use: </b>
+                          {r.severe}
+                        </span>
+                      ) : null}
                       {!r.verified ? <span className="sub oemUnv">{r.status}</span> : null}
                     </td>
                   </tr>

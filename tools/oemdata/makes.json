@@ -1,0 +1,148 @@
+[
+ {
+  "make": "Toyota",
+  "file": "toyota.json",
+  "workbooks": [
+   "Toyota/Toyota_2000-2010_Research.xlsx",
+   "Toyota/Toyota_2011-2025_Research.xlsx"
+  ]
+ },
+ {
+  "make": "Honda",
+  "file": "honda.json",
+  "workbooks": [
+   "Honda/Honda_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Honda/Honda_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Honda/Honda_2020-2026_Fluid_Specs_and_Service_Intervals.xlsx"
+  ]
+ },
+ {
+  "make": "Ford",
+  "file": "ford.json",
+  "workbooks": [
+   "Ford/Ford_2000-2004_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Ford/Ford_2005-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Ford/Ford_2010-2014_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Ford/Ford_2015-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Ford/Ford_2020-2026_Fluid_Specs_and_Service_Intervals_CORRECTED_FINAL.xlsx"
+  ]
+ },
+ {
+  "make": "Chevrolet",
+  "file": "chevrolet.json",
+  "workbooks": [
+   "Chevrolet/Chevrolet_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Chevrolet/Chevrolet_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Chevrolet/Chevrolet_2020-2026_Fluid_Specs_and_Service_Intervals.xlsx"
+  ]
+ },
+ {
+  "make": "Nissan",
+  "file": "nissan.json",
+  "workbooks": [
+   "Nissan/Nissan_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Nissan/Nissan_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Nissan/Nissan_2020-2026_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx"
+  ]
+ },
+ {
+  "make": "Hyundai",
+  "file": "hyundai.json",
+  "workbooks": [
+   "Hyundai/Hyundai_2000-2009_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx",
+   "Hyundai/Hyundai_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Hyundai/Hyundai_2020-2026_Fluid_Specs_and_Service_Intervals.xlsx"
+  ]
+ },
+ {
+  "make": "Kia",
+  "file": "kia.json",
+  "workbooks": [
+   "Kia/Kia_2000-2009_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx",
+   "Kia/Kia_2010-2019_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx",
+   "Kia/Kia_2020-2026_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx"
+  ]
+ },
+ {
+  "make": "Jeep",
+  "file": "jeep.json",
+  "workbooks": [
+   "Jeep/Jeep_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Jeep/Jeep_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Jeep/Jeep_2020-2026_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx"
+  ]
+ },
+ {
+  "make": "Lexus",
+  "file": "lexus.json",
+  "workbooks": [
+   "Lexus/Lexus_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Lexus/Lexus_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Lexus/Lexus_2020-2026_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx"
+  ]
+ },
+ {
+  "make": "Mercedes-Benz",
+  "file": "mercedes-benz.json",
+  "workbooks": [
+   "Mercedes-Benz/Bolt_Badger_Mercedes_Benz_US_2000-2007.xlsx",
+   "Mercedes-Benz/Bolt_Badger_Mercedes_Benz_US_2008-2014.xlsx",
+   "Mercedes-Benz/Bolt_Badger_Mercedes_Benz_US_2015-2019.xlsx",
+   "Mercedes-Benz/Bolt_Badger_Mercedes_Benz_US_2020-2026.xlsx"
+  ]
+ },
+ {
+  "make": "Dodge",
+  "file": "dodge.json",
+  "workbooks": [
+   "Dodge/Dodge_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Dodge/Dodge_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Dodge/Dodge_2020-2026_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx"
+  ]
+ },
+ {
+  "make": "BMW",
+  "file": "bmw.json",
+  "workbooks": [
+   "BMW/Bolt_Badger_BMW_US_2000-2007.xlsx",
+   "BMW/Bolt_Badger_BMW_US_2008-2014.xlsx",
+   "BMW/Bolt_Badger_BMW_US_2015-2019.xlsx",
+   "BMW/Bolt_Badger_BMW_US_2020-2026.xlsx"
+  ]
+ },
+ {
+  "make": "GMC",
+  "file": "gmc.json",
+  "workbooks": [
+   "GMC/GMC_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "GMC/GMC_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "GMC/GMC_2020-2026_Fluid_Specs_and_Service_Intervals.xlsx"
+  ]
+ },
+ {
+  "make": "Chrysler",
+  "file": "chrysler.json",
+  "workbooks": [
+   "Chrysler/Chrysler_2000-2009_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx",
+   "Chrysler/Chrysler_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Chrysler/Chrysler_2020-2026_Fluid_Specs_and_Service_Intervals.xlsx"
+  ]
+ },
+ {
+  "make": "Ram",
+  "file": "ram.json",
+  "workbooks": [
+   "Ram/Ram_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Ram/Ram_2020-2026_Fluid_Specs_and_Service_Intervals_CORRECTED.xlsx"
+  ]
+ },
+ {
+  "make": "Infiniti",
+  "file": "infiniti.json",
+  "workbooks": [
+   "Infiniti/Infiniti_2000-2009_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Infiniti/Infiniti_2010-2019_Fluid_Specs_and_Service_Intervals.xlsx",
+   "Infiniti/Infiniti_2020-2026_Fluid_Specs_and_Service_Intervals.xlsx"
+  ]
+ }
+]
