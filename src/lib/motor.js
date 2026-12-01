@@ -1,81 +1,27 @@
-/* MOTOR labor guide, fluids, and parts — through the "motor" Edge Function,
-   which holds the MOTOR keys and signs each request. The browser never sees the
-   keys. Falls back to clearly-labeled SAMPLE data when there's no cloud (demo)
-   or the function isn't set up yet, so the flow always works.
+/* The licensed vehicle-data feed: labor guide, fluids, parts, filters and
+   factory schedules, through the "motor" Edge Function, which holds the
+   keys and signs each request. The browser never sees the keys.
 
-   Flow: look up the vehicle by VIN once (→ baseVehicleId), then pull labor
-   times / fluids / parts for that vehicle. */
+   The feed is switched off. Nothing in the desk asks for it, shows it or
+   names it until a production license is in place: set FEED_ON to true and
+   every lookup below, and every button that uses one, comes back. There is
+   no sample data. With the feed off, or unreachable, a lookup says it has
+   nothing, and the desk carries on with the shop's own records and its
+   factory research.
+
+   Flow when on: find the vehicle once (by VIN, or year/make/model), then
+   pull labor times, fluids or parts for it. */
 import { cloud } from "../storage/index.js";
 
-const SAMPLE_LABOR = [
-  { name: "Brake Pads Replace — Front", hours: 1.2, warrantyHours: 1.0, serviceType: "Replace", skill: "Standard", notes: ["Includes: R&I front pads, clean & lubricate hardware, road test."] },
-  { name: "Brake Pads Replace — Rear", hours: 1.3, warrantyHours: 1.1, serviceType: "Replace", skill: "Standard", notes: [] },
-  { name: "Alternator Replace", hours: 1.6, warrantyHours: 1.3, serviceType: "Replace", skill: "Standard", notes: [] },
-  { name: "Water Pump Replace", hours: 2.8, warrantyHours: 2.4, serviceType: "Replace", skill: "Standard", notes: ["Includes: drain & refill coolant."] },
-  { name: "Serpentine Belt Replace", hours: 0.6, warrantyHours: 0.5, serviceType: "Replace", skill: "Standard", notes: [] },
-  { name: "Battery Test", hours: 0.3, warrantyHours: 0.3, serviceType: "Test", skill: "Standard", notes: [] },
-  { name: "Brake System Inspect", hours: 0.5, warrantyHours: 0.4, serviceType: "Inspect", skill: "Standard", notes: [] },
-];
-const SAMPLE_FLUIDS = [
-  { name: "Engine Oil Fluid Type", position: "N/A", detail: "" },
-  { name: "Differential Fluid Type", position: "Front", detail: "" },
-  { name: "Air Conditioning Refrigerant Oil Fluid Type", position: "N/A", detail: "" },
-];
-const SAMPLE_VEHICLE = { baseVehicleId: 26332, vehicleId: 76389, engineId: 7929, year: 2012, make: "Ford", model: "F-150", submodel: "FX4", engine: "3.5L V6 (T) Turbocharged GAS FI" };
-const SAMPLE_MAINTENANCE = [
-  { name: "Engine Oil & Filter Replace", miles: 7500, months: 12 },
-  { name: "Tire Rotation", miles: 7500, months: 12 },
-  { name: "Cabin Air Filter Replace", miles: 30000, months: 36 },
-  { name: "Engine Air Filter Replace", miles: 30000, months: 36 },
-  { name: "Cooling System Fluid Replace", miles: 100000, months: 120 },
-  { name: "Automatic Transmission Fluid Replace", miles: 60000, months: 72 },
-  { name: "Spark Plug Replace", miles: 100000, months: 120 },
-];
-const SAMPLE_CONTENT = {
-  Fluids: ["Engine Oil", "Engine Coolant", "Brake Fluid", "Automatic Transmission Fluid", "Differential Fluid"],
-  Specifications: ["Engine Oil Capacity", "Cooling System Capacity", "Spark Plug Gap", "Lug Nut Torque", "Wheel Alignment — Toe"],
-  Parts: ["Oil Filter", "Engine Air Filter", "Cabin Air Filter", "Front Brake Pads", "Spark Plug"],
-  EstimatedWorkTimes: ["Brake Pads Replace — Front", "Alternator Replace", "Water Pump Replace"],
-  MaintenanceSchedules: ["Engine Oil & Filter Replace", "Tire Rotation", "Cabin Air Filter Replace"],
-  ServiceProcedures: ["ABS Control Module R&R", "Alternator R&R", "Water Pump R&R"],
-  TechnicalServiceBulletins: ["Aluminum Panel Corrosion", "Transmission Shudder — Reprogram", "Water Pump Weep Hole Seepage"],
-  DiagnosticTroubleCodes: ["P0300 — Random/Multiple Cylinder Misfire", "P0171 — System Too Lean (Bank 1)", "P0420 — Catalyst Efficiency Below Threshold"],
-  ComponentLocations: ["Body Wiring Harness", "PCM Location", "Fuse Box"],
-  WiringDiagrams: ["Charging System", "Starting System", "Power Distribution"],
-};
-
-/* a made-up but realistic answer, numbers matching the demo shop's shelf */
-const SAMPLE_FILTERS = {
-  engines: [{ id: "3476", description: "3.5L V6 (J35Z2) GAS FI", liters: "3.5", cylinders: "6", code: "J35Z2" }],
-  parts: [
-    { type: "oil", engineId: "3476", position: "", label: "", numbers: ["VO-106"] },
-    { type: "air", engineId: "3476", position: "", label: "", numbers: ["CA10467"] },
-    { type: "cabin", engineId: "3476", position: "", label: "", numbers: ["CF10285"] },
-    { type: "wiper", engineId: "3476", position: "Front Left", label: "Beam Blade", numbers: ["VB-26"], items: [{ number: "VB-26", notes: ["22 in.", "Arm Connector: Hook 9x3"] }] },
-    { type: "wiper", engineId: "3476", position: "Front Right", label: "Beam Blade", numbers: ["VB-19"], items: [{ number: "VB-19", notes: ["19 in.", "Arm Connector: Hook 9x3"] }] },
-  ],
-};
+export const FEED_ON = false;
+const OFF = { off: true, error: "Vehicle data lookup isn't set up." };
 
 async function call(body) {
+  if (!FEED_ON) return OFF;
   try {
     return await cloud.invoke("motor", body);
   } catch {
-    // offline / demo / function not deployed — sample so the UI works
-    if (body.action === "vehicle") return { vehicle: SAMPLE_VEHICLE, vehicles: [], sample: true };
-    if (body.action === "labor") return { labor: SAMPLE_LABOR.filter((l) => !body.q || l.name.toLowerCase().includes(String(body.q).toLowerCase())), sample: true };
-    if (body.action === "fluids") return { fluids: SAMPLE_FLUIDS, sample: true };
-    if (body.action === "parts") return { parts: [], sample: true };
-    if (body.action === "maintenance") return { services: SAMPLE_MAINTENANCE, sample: true };
-    if (body.action === "filters") return { ...SAMPLE_FILTERS, sample: true };
-    if (body.action === "ymme") {
-      if (body.level === "years") return { years: ["2012", "2011", "2010"], sample: true };
-      if (body.level === "makes") return { makes: [{ id: "74", name: "Toyota" }], sample: true };
-      if (body.level === "models") return { models: [{ id: "940", name: "Camry" }], sample: true };
-      return { baseVehicleId: "20957", engines: [{ id: "0", name: "2.5L L4 (sample)" }], sample: true };
-    }
-    if (body.action === "content") return { items: (SAMPLE_CONTENT[body.type] || []).map((name) => ({ name, id: 0 })), sample: true };
-    if (body.action === "content-detail") return { detail: { Note: "Sample — connect MOTOR to see the full detail for this item." }, sample: true };
-    return { sample: true };
+    return { error: "The vehicle data service didn't answer." };
   }
 }
 
@@ -129,11 +75,12 @@ export async function motorYmme(level, args = {}) {
    decode its VIN. → { vehicle: { baseVehicleId, engineId, ... } | null,
    sample, error }. */
 export async function motorVehicleFor(car) {
+  if (!FEED_ON) return { vehicle: null, off: true, error: "" };
   const link = car && car.motor;
   if (link && link.baseVehicleId) return { vehicle: { ...link }, sample: !!link.sample };
   const vin = String((car && car.vin) || "").trim();
-  if (vin.length !== 17) return { vehicle: null, error: "Link this car to MOTOR (the MOTOR button on the vehicle) or add its 17-character VIN." };
+  if (vin.length !== 17) return { vehicle: null, error: "Link this car (the Link button on the vehicle) or add its 17-character VIN." };
   const r = await motorVehicle(vin);
-  if (r && !r.vehicle) return { ...r, error: r.error || "MOTOR didn't find that VIN. Link the car by year, make and model instead." };
+  if (r && !r.vehicle) return { ...r, error: r.error || "That VIN wasn't found. Link the car by year, make and model instead." };
   return r;
 }

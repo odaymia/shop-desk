@@ -59,11 +59,11 @@ test("mergeMotorIntervals overrides intervals from the factory schedule, prefers
     { name: "Cooling System Fluid Replace", miles: 100000, months: 120 },
   ];
   const { intervals, source, matched } = mergeMotorIntervals(DEFAULT_SERVICE_INTERVALS, motor);
-  assert.equal(source, "MOTOR");
+  assert.equal(source, "factory");
   assert.ok(matched >= 3);
   const oil = intervals.find((s) => s.id === "oil");
   assert.equal(oil.miles, 7500); // from MOTOR, not the 5000 generic
-  assert.equal(oil.source, "MOTOR");
+  assert.equal(oil.source, "factory");
   const cabin = intervals.find((s) => s.id === "cabinAir");
   assert.equal(cabin.miles, 30000); // the Replace entry, not the 15000 Inspect
   const coolant = intervals.find((s) => s.id === "coolant");

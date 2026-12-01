@@ -274,7 +274,7 @@ test("service review: the factory schedule goes to the right service, with its r
   const mm = mergeMotorIntervals(applicable, sch.services, "both", "normal");
   const row = (id) => mm.intervals.find((x) => x.id === id);
   assert.equal(row("psFluid"), undefined);
-  assert.deepEqual([row("oil").miles, row("oil").storeMiles, row("oil").source], [10000, 5000, "MOTOR"]);
+  assert.deepEqual([row("oil").miles, row("oil").storeMiles, row("oil").source], [10000, 5000, "factory"]);
   assert.deepEqual([row("coolant").miles, row("coolant").repeatMiles, row("coolant").repeatMonths], [100000, 50000, 60]);
   // "Engine coolant Replace" must not land on anything but coolant, and nothing else picks up a coolant number
   assert.equal(row("brakeFluid").source, "store"); // Toyota only inspects it: the shop's interval stands

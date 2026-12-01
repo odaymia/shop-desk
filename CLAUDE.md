@@ -50,6 +50,17 @@ tests/                     node:test files, `npm test`
 `src/lib/invoice.js` is pure functions and must stay that way: nothing in
 it touches React, the DOM, or storage.
 
+## Licensed vehicle-data feed (off)
+
+The labor guide, the vehicle data browser, linking a car to the feed, the
+filter lookup and the feed's factory schedules all go through
+`src/lib/motor.js`. It is switched off: `FEED_ON = false`. While it is off
+nothing calls the feed, no button for it shows, and the product does not
+name the provider anywhere on screen. There is no sample data, in the
+browser or in the Edge Function; a lookup with no license answers that it
+has nothing. Turn it on only with a production license, and keep the
+provider's name out of the wording unless the license allows it.
+
 ## Factory data (owner's-manual research)
 
 `src/data/oem/` holds the shop's own research from owner's manuals and the

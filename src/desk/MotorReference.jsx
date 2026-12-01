@@ -42,7 +42,6 @@ function readable(obj, out = [], depth = 0) {
 
 export function MotorReference({ vehicle, onClose }) {
   const [veh, setVeh] = useState(null);
-  const [sample, setSample] = useState(false);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("Fluids");
   const [items, setItems] = useState(null);
@@ -55,9 +54,8 @@ export function MotorReference({ vehicle, onClose }) {
     (async () => {
       const r = await motorVehicleFor(vehicle);
       if (!live) return;
-      setSample(!!r.sample);
       if (!r.vehicle) {
-        setErr(r.error || "MOTOR couldn't identify this car.");
+        setErr(r.error || "This car couldn't be identified.");
         setLoading(false);
         return;
       }
@@ -78,7 +76,6 @@ export function MotorReference({ vehicle, onClose }) {
       const r = await motorContent(veh.baseVehicleId, tab);
       if (!live) return;
       setItems(r.items || []);
-      if (r.sample) setSample(true);
       setLoading(false);
     })();
     return () => { live = false; };
@@ -92,8 +89,7 @@ export function MotorReference({ vehicle, onClose }) {
   };
 
   return (
-    <Modal title="MOTOR vehicle data" onClose={onClose} size="huge">
-      {sample && <p className="sampleNote">Sample data — connect MOTOR in the function's secrets to pull this vehicle's live data.</p>}
+    <Modal title="Vehicle data" onClose={onClose} size="huge">
       {veh ? <p className="motorVeh">{[veh.year, veh.make, veh.model, veh.submodel].filter(Boolean).join(" ")} · {veh.engine}</p> : null}
 
       {err ? (
@@ -141,7 +137,7 @@ export function MotorReference({ vehicle, onClose }) {
             </div>
           )}
           <p className="legalNote" style={{ marginTop: 12 }}>
-            {(TABS.find((t) => t[0] === tab) || [])[2]} for this vehicle, from MOTOR. Reference only — MOTOR data is kept out of any AI features.
+            {(TABS.find((t) => t[0] === tab) || [])[2]} for this vehicle. Reference only — this data is kept out of any AI features.
           </p>
         </>
       )}

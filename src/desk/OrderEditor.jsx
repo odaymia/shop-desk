@@ -43,7 +43,7 @@ import {
 import { uid } from "../lib/ids.js";
 import { CATALOGS, cartToLines } from "../lib/parts.js";
 import { findSpec, matchOil, matchFilter, blankSpec } from "../lib/specs.js";
-import { motorVehicleFor, motorFilters } from "../lib/motor.js";
+import { motorVehicleFor, motorFilters, FEED_ON } from "../lib/motor.js";
 import { pickEngine, specFromMotorFilters, mergeMotorFilters, specNumbersFor, isNotServiceable, wiperSizes, wipersBySize } from "../lib/motorFilters.js";
 import { valvolineFor } from "../lib/valvoline.js";
 import { SpecForm } from "./SpecForm.jsx";
@@ -596,15 +596,15 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
     try {
       const r = await motorVehicleFor(vehicle);
       const mv = r && r.vehicle;
-      if (!mv || !mv.baseVehicleId) throw new Error((r && r.error) || "MOTOR didn't find this car.");
+      if (!mv || !mv.baseVehicleId) throw new Error((r && r.error) || "This car wasn't found.");
       const f = await motorFilters(mv.baseVehicleId);
       if (f && f.error) throw new Error(f.error);
-      if ((r.sample || f.sample) && !DEMO) throw new Error("MOTOR isn't connected yet. Deploy the motor function with your keys, then try again.");
+      if ((r.sample || f.sample) && !DEMO) throw new Error("Vehicle data lookup isn't set up.");
       const en = pickEngine(f.engines, { engineId: mv.engineId, engineText: vehicle.engine });
-      if (!en && (f.engines || []).length > 1) throw new Error(`MOTOR lists ${f.engines.length} engines for this car. Set the car's engine (for example "${f.engines[0].description}") and try again.`);
+      if (!en && (f.engines || []).length > 1) throw new Error(`There are ${f.engines.length} engines listed for this car. Set the car's engine (for example "${f.engines[0].description}") and try again.`);
       const found = specFromMotorFilters(f, en);
       const n = found.oilFilters.length + found.airFilters.length + found.cabinFilters.length + found.fuelFilters.length + found.wipers.length;
-      if (!n) throw new Error("MOTOR has no Valvoline filters listed for this car.");
+      if (!n) throw new Error("No Valvoline filters are listed for this car.");
       const cur = findSpec(shop.specs, vehicle);
       const base =
         cur && cur.exact
@@ -617,12 +617,12 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
         ? sizes.length
           ? `, wipers ${sizes.map(([side, sz]) => `${side} ${sz}"`).join(" / ")}`
           : (f.parts || []).some((p) => p.type === "wiper" && (p.items || []).some((it) => (it.notes || []).length))
-          ? ", wipers found but no size in MOTOR's notes"
-          : ", wipers found but MOTOR sent no notes (redeploy the motor function)"
+          ? ", wipers found but no size in the notes"
+          : ", wipers found but no notes came with them"
         : "";
-      flash(`From MOTOR${f.sample ? " (sample)" : ""}: oil filter ${found.oilFilters.map((x) => x.number).join(", ") || "none"}${found.airFilters.length ? `, air ${found.airFilters[0].number}` : ""}${found.cabinFilters.length ? `, cabin ${found.cabinFilters[0].number}` : ""}${wiperMsg}`);
+      flash(`Looked up: oil filter ${found.oilFilters.map((x) => x.number).join(", ") || "none"}${found.airFilters.length ? `, air ${found.airFilters[0].number}` : ""}${found.cabinFilters.length ? `, cabin ${found.cabinFilters[0].number}` : ""}${wiperMsg}`);
     } catch (e) {
-      flash(e.message || "MOTOR lookup failed", "out");
+      flash(e.message || "Lookup failed", "out");
     } finally {
       setMotorBusy(false);
     }
@@ -998,21 +998,22 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
                         {[vehicle.engine, vehicle.color, vehicle.plate, vehicle.vin].filter(Boolean).join(" · ")}
                         {vehicle.notes ? <div style={{ color: "var(--signal)" }}>{vehicle.notes}</div> : null}
                       </div>
+                      {FEED_ON && (
                       <div className="motorLinkRow">
                         {vehicle.motor && vehicle.motor.baseVehicleId ? (
-                          <span className={`motorChip ${vehicle.motor.sample ? "sample" : ""}`} title={`MOTOR base vehicle ${vehicle.motor.baseVehicleId}${vehicle.motor.engineId ? `, engine ${vehicle.motor.engineId}` : ""}`}>
-                            ✓ MOTOR: {[vehicle.motor.year, vehicle.motor.make, vehicle.motor.model, vehicle.motor.engine].filter(Boolean).join(" ")}
-                            {vehicle.motor.sample ? " (sample)" : ""}
+                          <span className={`motorChip ${vehicle.motor.sample ? "sample" : ""}`} title={`Base vehicle ${vehicle.motor.baseVehicleId}${vehicle.motor.engineId ? `, engine ${vehicle.motor.engineId}` : ""}`}>
+                            ✓ Linked: {[vehicle.motor.year, vehicle.motor.make, vehicle.motor.model, vehicle.motor.engine].filter(Boolean).join(" ")}
                           </span>
                         ) : (
-                          <span className="muted" style={{ fontSize: 12 }}>Not linked to MOTOR</span>
+                          <span className="muted" style={{ fontSize: 12 }}>Not linked to vehicle data</span>
                         )}
                         {!locked && (
                           <button className="btn tiny ghost" onClick={() => setPick("motorLink")}>
-                            {vehicle.motor && vehicle.motor.baseVehicleId ? "Change" : "Link to MOTOR"}
+                            {vehicle.motor && vehicle.motor.baseVehicleId ? "Change" : "Link vehicle data"}
                           </button>
                         )}
                       </div>
+                      )}
                     </>
                   ) : (
                     <p className="muted" style={{ margin: 0 }}>
@@ -1075,9 +1076,11 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
                 <button className="btn tiny" onClick={() => addLine("labor", { techId: o.topTechId || o.techId || null })}>
                   + Labor
                 </button>
-                <button className="btn tiny" onClick={() => setPick("motor")} title="Look up MOTOR labor times for this vehicle and add them">
+                {FEED_ON && (
+                <button className="btn tiny" onClick={() => setPick("motor")} title="Look up labor times for this vehicle and add them">
                   🔧 Labor guide
                 </button>
+                )}
                   </>
                 )}
                 <button className="btn tiny" onClick={() => setPick("serviceReview")} title="What maintenance is due for this vehicle, and what's already been done">
@@ -1085,9 +1088,11 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
                 </button>
                 {!quick && (
                   <>
-                <button className="btn tiny" onClick={() => setPick("motorRef")} title="Browse MOTOR data for this vehicle — fluids, specs, parts, procedures, TSBs, wiring">
-                  📚 MOTOR data
+                {FEED_ON && (
+                <button className="btn tiny" onClick={() => setPick("motorRef")} title="Browse data for this vehicle — fluids, specs, parts, procedures, TSBs, wiring">
+                  📚 Vehicle data
                 </button>
+                )}
                 <button className="btn tiny" onClick={() => addLine("sublet")}>
                   + Sublet
                 </button>
@@ -1608,7 +1613,7 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
           onSave={async (link) => {
             await shop.saveVehicle({ ...vehicle, motor: link });
             setPick(null);
-            flash(`Linked to MOTOR: ${[link.year, link.make, link.model].filter(Boolean).join(" ")}`);
+            flash(`Linked: ${[link.year, link.make, link.model].filter(Boolean).join(" ")}`);
           }}
         />
       )}
@@ -2388,9 +2393,9 @@ function CardCharge({ order, cfg, customer, amount, onPaid, onLinkSent, onManual
 /* Oil grade, quarts, filter numbers and Valvoline picks for the car on
    the ticket. Learned once per engine; a licensed feed can fill it later. */
 function SpecsCard({ vehicle, shop, cfg, locked, oemOil, onEdit, onAdd, onMotor, motorBusy }) {
-  const motorBtn = !locked && onMotor && (
-    <button className="btn tiny" onClick={onMotor} disabled={motorBusy} title="Look up this car's Valvoline oil, air, cabin and fuel filters and wiper blades from MOTOR">
-      {motorBusy ? "Looking up…" : "Filters from MOTOR"}
+  const motorBtn = FEED_ON && !locked && onMotor && (
+    <button className="btn tiny" onClick={onMotor} disabled={motorBusy} title="Look up this car's Valvoline oil, air, cabin and fuel filters and wiper blades">
+      {motorBusy ? "Looking up…" : "Look up filters"}
     </button>
   );
   const found = findSpec(shop.specs, vehicle);
@@ -2523,7 +2528,7 @@ function SpecsCard({ vehicle, shop, cfg, locked, oemOil, onEdit, onAdd, onMotor,
           </div>
         )}
       </div>
-      {sp.motorFiltersAt ? <p className="legalNote" style={{ margin: "8px 0 0" }}>Filters and wipers from MOTOR (Valvoline catalog), {fmtDate(sp.motorFiltersAt)}.</p> : null}
+      {sp.motorFiltersAt ? <p className="legalNote" style={{ margin: "8px 0 0" }}>Filters and wipers looked up {fmtDate(sp.motorFiltersAt)}.</p> : null}
       {(sp.otherFluids || sp.notes) && (
         <p className="muted" style={{ margin: "10px 0 0", fontSize: 13, whiteSpace: "pre-wrap" }}>
           {[sp.otherFluids, sp.notes].filter(Boolean).join("\n")}

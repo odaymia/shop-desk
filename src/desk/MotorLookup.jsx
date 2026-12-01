@@ -7,7 +7,6 @@ import { motorVehicleFor, motorLabor } from "../lib/motor.js";
    exact book time. Add several without closing. */
 export function MotorLookup({ vehicle, cfg, onClose, onAddLabor }) {
   const [veh, setVeh] = useState(null);
-  const [sample, setSample] = useState(false);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [labor, setLabor] = useState([]);
@@ -19,9 +18,8 @@ export function MotorLookup({ vehicle, cfg, onClose, onAddLabor }) {
     (async () => {
       const r = await motorVehicleFor(vehicle);
       if (!live) return;
-      setSample(!!r.sample);
       if (!r.vehicle) {
-        setErr(r.error || "MOTOR couldn't identify this car.");
+        setErr(r.error || "This car couldn't be identified.");
         setLoading(false);
         return;
       }
@@ -49,8 +47,7 @@ export function MotorLookup({ vehicle, cfg, onClose, onAddLabor }) {
   };
 
   return (
-    <Modal title="MOTOR labor guide" onClose={onClose} size="huge">
-      {sample && <p className="sampleNote">Sample data — connect MOTOR in the function's secrets to pull live labor times.</p>}
+    <Modal title="Labor guide" onClose={onClose} size="huge">
       {veh ? (
         <p className="motorVeh">
           {[veh.year, veh.make, veh.model, veh.submodel].filter(Boolean).join(" ")} · {veh.engine}
@@ -103,7 +100,7 @@ export function MotorLookup({ vehicle, cfg, onClose, onAddLabor }) {
             </div>
           )}
           <p className="legalNote" style={{ marginTop: 12 }}>
-            Labor lines use your shop rate ({cfg.laborRate ? `$${cfg.laborRate}/hr` : "set in Settings"}) × MOTOR's book time. Adjust any line on the ticket.
+            Labor lines use your shop rate ({cfg.laborRate ? `$${cfg.laborRate}/hr` : "set in Settings"}) × the book time. Adjust any line on the ticket.
           </p>
         </>
       )}

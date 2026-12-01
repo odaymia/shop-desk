@@ -143,7 +143,6 @@ export function FixBuilder({ cfg, concern, onSave, onClose }) {
 
           <label className="fixLbl">Labor time (hours)</label>
           <input className="in" style={{ maxWidth: 160 }} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="—" />
-          <p className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>MOTOR labor times will fill this in automatically once licensing is set up.</p>
           <label className="fld inline" style={{ marginTop: 10 }}>
             <input type="checkbox" checked={addLabor} onChange={(e) => setAddLabor(e.target.checked)} />
             <span>Add a labor line for this fix</span>

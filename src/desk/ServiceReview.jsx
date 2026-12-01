@@ -4,7 +4,7 @@ import { Modal, fmtDate } from "./ui.jsx";
 import { fmtMoney } from "../lib/invoice.js";
 import { ordersOf } from "./useShop.js";
 import { serviceReview, reviewCounts, mergeMotorIntervals, activeIntervals, filterApplicable, servicePart, vehicleSkips, withServiceSkip, splitBySkip, schedFromMerge, sameSched, storeDecides, DEFAULT_SERVICE_INTERVALS, splitDiffByAxle } from "../lib/serviceReview.js";
-import { motorVehicleFor, motorMaintenance, motorFluids, motorFilters } from "../lib/motor.js";
+import { motorVehicleFor, motorMaintenance, motorFluids, motorFilters, FEED_ON } from "../lib/motor.js";
 import { specFromMotorFilters, pickEngine } from "../lib/motorFilters.js";
 import { hasOemData, loadOemData, oemView, oemSchedule } from "../lib/oemData.js";
 import { reviewReport } from "../lib/serviceReviewReport.js";
@@ -61,7 +61,7 @@ export function ServiceReview({ order, cfg, shop, spec, onClose, onAdd, onShare,
   const storeLabel = String(cfg.serviceStoreLabel || "Store").trim() || "Store";
   const baseIntervals = activeIntervals(cfg.serviceIntervals || DEFAULT_SERVICE_INTERVALS);
   const [merged, setMerged] = useState(() => ({ intervals: mergeMotorIntervals(baseIntervals, [], "store").intervals, source: "store" }));
-  const [motorState, setMotorState] = useState(mode === "store" ? "store" : "loading"); // loading | motor | motor-sample | store
+  const [motorState, setMotorState] = useState(mode === "store" ? "store" : "loading"); // loading | motor | oem | oem-shown | store
   const [motorWhy, setMotorWhy] = useState(""); // why the manufacturer schedule isn't showing
 
   /* The manufacturer's schedule for this car (unless the owner chose
@@ -107,6 +107,11 @@ export function ServiceReview({ order, cfg, shop, spec, onClose, onAdd, onShare,
       } catch {
         /* no factory data for this car: MOTOR below */
       }
+      /* the licensed feed is off: the shop's own intervals, and its factory research above */
+      if (!FEED_ON) {
+        if (live && !fromManual) setMotorState("store");
+        return;
+      }
       if (String(vehicle.vin || "").trim().length !== 17 && !(vehicle.motor && vehicle.motor.baseVehicleId)) {
         if (live && !fromManual) setMotorState("store");
         return;
@@ -116,7 +121,7 @@ export function ServiceReview({ order, cfg, shop, spec, onClose, onAdd, onShare,
         if (!live) return;
         if (!v.vehicle) {
           if (!fromManual) {
-            setMotorWhy(v.error || "MOTOR didn't find this car.");
+            setMotorWhy(v.error || "This car wasn't found.");
             setMotorState("store");
           }
           return;
@@ -143,18 +148,18 @@ export function ServiceReview({ order, cfg, shop, spec, onClose, onAdd, onShare,
         if (!isSample) remember(mm);
         if (mm.matched > 0 || applicable.length !== baseIntervals.length) {
           setMerged(mm);
-          setMotorState(v.sample || m.sample ? "motor-sample" : "motor");
+          setMotorState("motor");
         } else {
           setMotorWhy(
             (m.services || []).length
-              ? `MOTOR sent ${m.services.length} schedule items for this car, but none matched these services.`
-              : "MOTOR sent no maintenance schedule for this car."
+              ? `${m.services.length} schedule items came back for this car, but none matched these services.`
+              : "No maintenance schedule came back for this car."
           );
           setMotorState("store");
         }
       } catch (e) {
         if (live && !fromManual) {
-          setMotorWhy(`Couldn't read MOTOR's schedule: ${e.message || "lookup failed"}`);
+          setMotorWhy(`Couldn't read the schedule: ${e.message || "lookup failed"}`);
           setMotorState("store");
         }
       }
@@ -255,8 +260,6 @@ export function ServiceReview({ order, cfg, shop, spec, onClose, onAdd, onShare,
                 ? `✓ ${mode === "both" ? `${storeLabel} + manufacturer` : "Manufacturer"} recommendations (${cfg.serviceSeverity === "severe" ? "special use" : "normal driving"}) · from the ${vehicle.make || "factory"} owner's manual · checked against this car's history`
               : motorState === "motor"
                 ? `✓ ${mode === "both" ? `${storeLabel} + manufacturer` : "Manufacturer"} recommendations (${cfg.serviceSeverity === "severe" ? "severe service" : "normal driving"}) · checked against this car's history`
-                : motorState === "motor-sample"
-                  ? `${mode === "both" ? `${storeLabel} + manufacturer` : "Manufacturer"} recommendations (sample) · checked against this car's history`
                   : `${storeLabel} recommendations · checked against this car's history`}
             {motorState === "store" && motorWhy ? <div style={{ color: "var(--warn)", marginTop: 2 }}>{motorWhy}</div> : null}
           </div>
@@ -386,7 +389,7 @@ export function ServiceReview({ order, cfg, shop, spec, onClose, onAdd, onShare,
                         {r.months ? ` / ${r.months} mo` : ""}
                         {r.repeatMiles > 0 && r.repeatMiles !== r.miles ? <span className="sub">first, then every {miles(r.repeatMiles)}{r.repeatMonths ? ` / ${r.repeatMonths} mo` : ""}</span> : null}
                         {mode !== "both" && motorState !== "store" ? (
-                          r.source === "MOTOR" ? (
+                          r.source === "factory" ? (
                             <span className="sub" style={{ color: "#1657d6" }}>Manufacturer</span>
                           ) : (
                             <span className="sub" style={{ color: "#92400e" }}>{storeLabel} recommendation</span>
@@ -434,11 +437,11 @@ export function ServiceReview({ order, cfg, shop, spec, onClose, onAdd, onShare,
           ? `Due and done use your ${storeLabel.toLowerCase()} intervals. The manufacturer number beside each is from your owner's-manual research; to let it decide what's due, see Settings → Service review.`
           : mode === "store"
           ? `Showing your ${storeLabel.toLowerCase()} recommendations (Settings → Service review).`
-          : merged.source === "MOTOR"
+          : merged.source === "factory"
             ? mode === "both"
               ? `Showing your ${storeLabel.toLowerCase()} recommendations and this vehicle's manufacturer schedule side by side; due/done uses the manufacturer number.`
               : "Manufacturer recommendations where available; the rest use your own (Settings → Service review)."
-            : `${storeLabel} recommendations (Settings → Service review) — connect MOTOR for each vehicle's manufacturer schedule.`}{" "}
+            : `${storeLabel} recommendations (Settings → Service review).`}{" "}
         "Done" is detected from this car's past tickets. Which services and source are set in Settings.{canSkip ? " Uncheck a service this car doesn't have and it stays off this car's review and checklist." : ""}
       </p>
     </Modal>

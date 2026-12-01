@@ -958,7 +958,7 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
 
               <h3 className="subhead" style={{ marginTop: 24 }}>Services &amp; store intervals</h3>
               <p className="muted" style={{ marginTop: 0, maxWidth: 640 }}>
-                Uncheck to hide a service. <strong>Basis "On inspection"</strong> (air filters, wipers) shows as "Inspect" — replace when needed, never flagged overdue by mileage. Services tied to a fluid the car doesn't have (power steering, differential) are hidden automatically when MOTOR is connected.
+                Uncheck to hide a service. <strong>Basis "On inspection"</strong> (air filters, wipers) shows as "Inspect" — replace when needed, never flagged overdue by mileage. Services tied to a fluid the car doesn't have (power steering, differential) are hidden automatically where your factory research says so.
               </p>
               <table className="svcCfg">
                 <thead>

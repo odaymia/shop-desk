@@ -24,7 +24,7 @@ export function MotorLink({ vehicle, onSave, onClose, flash }) {
     try {
       return await fn();
     } catch (e) {
-      flash(e.message || "MOTOR lookup failed", "out");
+      flash(e.message || "Lookup failed", "out");
       return null;
     } finally {
       setBusy("");
@@ -114,7 +114,7 @@ export function MotorLink({ vehicle, onSave, onClose, flash }) {
   const byVin = () =>
     run("vin", async () => {
       const r = await motorVehicle(vehicle.vin);
-      if (!r.vehicle) throw new Error(r.error || "MOTOR didn't find that VIN. Use year, make and model instead.");
+      if (!r.vehicle) throw new Error(r.error || "That VIN wasn't found. Use year, make and model instead.");
       const v = r.vehicle;
       onSave({ baseVehicleId: String(v.baseVehicleId), engineId: String(v.engineId || ""), year: String(v.year || ""), make: v.make || "", model: v.model || "", engine: v.engine || "", sample: !!r.sample, linkedAt: Date.now() });
     });
@@ -122,9 +122,9 @@ export function MotorLink({ vehicle, onSave, onClose, flash }) {
   const needsEngine = found && (found.engines || []).length > 1 && !engineId;
 
   return (
-    <Modal title="Link this car to MOTOR" onClose={onClose}>
+    <Modal title="Link this car to vehicle data" onClose={onClose}>
       <p className="muted" style={{ marginTop: 0 }}>
-        Pick the car as MOTOR lists it. The labor guide, service review, filters and MOTOR data all use this link from now on.
+        Pick the car as the data service lists it. The labor guide, service review, filters and vehicle data all use this link from now on.
       </p>
       <div className="fldRow">
         <Field label="Year">
@@ -172,19 +172,18 @@ export function MotorLink({ vehicle, onSave, onClose, flash }) {
       </div>
       {found && found.baseVehicleId ? (
         <p className="muted" style={{ margin: "4px 0 10px" }}>
-          MOTOR base vehicle <strong>{found.baseVehicleId}</strong>
-          {found.sample ? " (sample, MOTOR isn't connected)" : ""}
+          Base vehicle <strong>{found.baseVehicleId}</strong>
         </p>
       ) : null}
       {raw && (
         <details style={{ margin: "6px 0 10px" }}>
-          <summary className="muted">MOTOR answered in a shape the desk didn't expect (tap to see it)</summary>
+          <summary className="muted">The answer came in a shape the desk didn't expect (tap to see it)</summary>
           <pre style={{ fontSize: 11, maxHeight: 200, overflow: "auto", whiteSpace: "pre-wrap" }}>{JSON.stringify(raw, null, 1).slice(0, 4000)}</pre>
         </details>
       )}
       <div className="rowBtns" style={{ marginTop: 10 }}>
         <button className="btn primary lg" disabled={!found || !found.baseVehicleId || needsEngine || !!busy} onClick={save}>
-          {needsEngine ? "Pick the engine" : "Link to MOTOR"}
+          {needsEngine ? "Pick the engine" : "Link"}
         </button>
         {String(vehicle.vin || "").trim().length === 17 && (
           <button className="btn lg" disabled={!!busy} onClick={byVin}>

@@ -347,53 +347,6 @@ async function ymme(body: Rec) {
   throw new Error("Unknown level");
 }
 
-/* ---- sample data (used until MOTOR keys are set) ---- */
-const SAMPLE_FILTERS = {
-  engines: [{ id: "3476", description: "3.5L V6 (J35Z2) GAS FI", liters: "3.5", cylinders: "6", code: "J35Z2" }],
-  parts: [
-    { type: "oil", name: "Engine Oil Filter", engineId: "3476", position: "", label: "", numbers: ["VO-106"] },
-    { type: "air", name: "Engine Air Filter", engineId: "3476", position: "", label: "", numbers: ["CA10467"] },
-    { type: "cabin", name: "Cabin Air Filter", engineId: "3476", position: "", label: "", numbers: ["CF10285"] },
-    { type: "wiper", name: "Wiper Blade", engineId: "3476", position: "Front Left", label: "Beam Blade", numbers: ["VB-26"], items: [{ number: "VB-26", notes: ["26 in.", "Arm Connector: Hook 9x3"] }] },
-    { type: "wiper", name: "Wiper Blade", engineId: "3476", position: "Front Right", label: "Beam Blade", numbers: ["VB-19"], items: [{ number: "VB-19", notes: ["19 in.", "Arm Connector: Hook 9x3"] }] },
-  ],
-};
-const SAMPLE_LABOR = [
-  { name: "Brake Pads Replace — Front", hours: 1.2, warrantyHours: 1.0, serviceType: "Replace", skill: "Standard", notes: ["Includes: R&I front pads, clean and lubricate hardware, road test."] },
-  { name: "Brake Pads Replace — Rear", hours: 1.3, warrantyHours: 1.1, serviceType: "Replace", skill: "Standard", notes: [] },
-  { name: "Alternator Replace", hours: 1.6, warrantyHours: 1.3, serviceType: "Replace", skill: "Standard", notes: [] },
-  { name: "Water Pump Replace", hours: 2.8, warrantyHours: 2.4, serviceType: "Replace", skill: "Standard", notes: ["Includes: drain and refill coolant."] },
-  { name: "Serpentine Belt Replace", hours: 0.6, warrantyHours: 0.5, serviceType: "Replace", skill: "Standard", notes: [] },
-  { name: "Battery Test", hours: 0.3, warrantyHours: 0.3, serviceType: "Test", skill: "Standard", notes: [] },
-  { name: "Brake System Inspect", hours: 0.5, warrantyHours: 0.4, serviceType: "Inspect", skill: "Standard", notes: [] },
-];
-const SAMPLE_FLUIDS = [
-  { name: "Engine Oil Fluid Type", position: "N/A", detail: "" },
-  { name: "Differential Fluid Type", position: "Front", detail: "" },
-  { name: "Air Conditioning Refrigerant Oil Fluid Type", position: "N/A", detail: "" },
-];
-const SAMPLE_CONTENT: Record<string, string[]> = {
-  Fluids: ["Engine Oil", "Engine Coolant", "Brake Fluid", "Automatic Transmission Fluid", "Differential Fluid"],
-  Specifications: ["Engine Oil Capacity", "Cooling System Capacity", "Spark Plug Gap", "Lug Nut Torque", "Wheel Alignment — Toe"],
-  Parts: ["Oil Filter", "Engine Air Filter", "Cabin Air Filter", "Front Brake Pads", "Spark Plug"],
-  EstimatedWorkTimes: ["Brake Pads Replace — Front", "Alternator Replace", "Water Pump Replace"],
-  MaintenanceSchedules: ["Engine Oil & Filter Replace", "Tire Rotation", "Cabin Air Filter Replace"],
-  ServiceProcedures: ["ABS Control Module R&R", "Alternator R&R", "Water Pump R&R"],
-  TechnicalServiceBulletins: ["Aluminum Panel Corrosion", "Transmission Shudder — Reprogram", "Water Pump Weep Hole Seepage"],
-  DiagnosticTroubleCodes: ["P0300 — Random/Multiple Cylinder Misfire", "P0171 — System Too Lean (Bank 1)", "P0420 — Catalyst Efficiency Below Threshold"],
-  ComponentLocations: ["Body Wiring Harness", "PCM Location", "Fuse Box"],
-  WiringDiagrams: ["Charging System", "Starting System", "Power Distribution"],
-};
-const SAMPLE_MAINTENANCE = [
-  { name: "Engine Oil & Filter Replace", miles: 7500, months: 12 },
-  { name: "Tire Rotation", miles: 7500, months: 12 },
-  { name: "Cabin Air Filter Replace", miles: 30000, months: 36 },
-  { name: "Engine Air Filter Replace", miles: 30000, months: 36 },
-  { name: "Cooling System Fluid Replace", miles: 100000, months: 120 },
-  { name: "Automatic Transmission Fluid Replace", miles: 60000, months: 72 },
-  { name: "Spark Plug Replace", miles: 100000, months: 120 },
-  { name: "Brake System Inspect", miles: 15000, months: 12 },
-];
 
 async function shopOf(req: Request): Promise<boolean> {
   const auth = req.headers.get("Authorization") || "";
@@ -421,25 +374,8 @@ Deno.serve(async (req) => {
   const baseVehicleId = String(body.baseVehicleId || "");
 
   try {
-    if (!LIVE) {
-      // sample mode so the flow works before the keys are wired
-      if (action === "vehicle") return json({ vehicle: { baseVehicleId: 26332, vehicleId: 76389, engineId: 7929, year: 2012, make: "Ford", model: "F-150", submodel: "FX4", engine: "3.5L V6 (T) Turbocharged GAS FI" }, vehicles: [], sample: true });
-      if (action === "labor") return json({ labor: SAMPLE_LABOR.filter((l) => !q || l.name.toLowerCase().includes(q.toLowerCase())), sample: true });
-      if (action === "fluids") return json({ fluids: SAMPLE_FLUIDS, sample: true });
-      if (action === "parts") return json({ parts: [], sample: true });
-      if (action === "maintenance") return json({ services: SAMPLE_MAINTENANCE, sample: true });
-      if (action === "filters") return json({ ...SAMPLE_FILTERS, sample: true });
-      if (action === "ymme") {
-        const lv = String(body.level || "");
-        if (lv === "years") return json({ years: ["2012", "2011", "2010"], sample: true });
-        if (lv === "makes") return json({ makes: [{ id: "74", name: "Toyota" }], sample: true });
-        if (lv === "models") return json({ models: [{ id: "940", name: "Camry" }], sample: true });
-        return json({ baseVehicleId: "20957", engines: [{ id: "0", name: "2.5L L4 (sample)" }], sample: true });
-      }
-      if (action === "content") return json({ items: (SAMPLE_CONTENT[String(body.type || "")] || []).map((name) => ({ name, id: 0 })), sample: true });
-      if (action === "content-detail") return json({ detail: { Note: "Sample — connect MOTOR to see the full detail for this item." }, sample: true });
-      return json({ error: "Unknown action" }, 400);
-    }
+    /* no keys, no answer: there is no sample data */
+    if (!LIVE) return json({ error: "Vehicle data lookup isn't set up." }, 503);
 
     if (action === "vehicle") {
       const vin = String(body.vin || "").trim();

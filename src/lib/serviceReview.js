@@ -238,10 +238,10 @@ export function mergeMotorIntervals(intervals, motorServices, mode = "both", sev
       /* the interval after the first, when the schedule gives a different one */
       repeatMiles: useMotor ? num(m.repeatMiles) : 0,
       repeatMonths: useMotor ? num(m.repeatMonths) : 0,
-      source: useMotor ? "MOTOR" : "store",
+      source: useMotor ? "factory" : "store",
     };
   });
-  return { intervals: merged, source: matched && mode !== "store" ? "MOTOR" : "store", matched, mode, severity: severe ? "severe" : "normal" };
+  return { intervals: merged, source: matched && mode !== "store" ? "factory" : "store", matched, mode, severity: severe ? "severe" : "normal" };
 }
 
 /* Keep a merged schedule's manufacturer numbers on show (motorMiles,
@@ -365,7 +365,7 @@ export function schedFromMerge(baseIntervals, mergedIntervals, axles) {
   const hidden = splitDiffByAxle(baseIntervals || [], ax).filter((x) => !kept.has(x.id)).map((x) => String(x.id)).sort();
   const items = {};
   for (const x of [...(mergedIntervals || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
-    if (x.source !== "MOTOR") continue;
+    if (x.source !== "factory") continue;
     items[x.id] = { miles: num(x.miles), months: num(x.months) };
     if (num(x.repeatMiles) > 0) items[x.id].repeatMiles = num(x.repeatMiles);
     if (num(x.repeatMonths) > 0) items[x.id].repeatMonths = num(x.repeatMonths);
@@ -385,7 +385,7 @@ export function applySched(intervals, sched) {
     .filter((x) => !hidden.has(String(x.id)))
     .map((x) =>
       items[x.id]
-        ? { ...x, miles: num(items[x.id].miles) || num(x.miles), months: num(items[x.id].months) || num(x.months), repeatMiles: num(items[x.id].repeatMiles), repeatMonths: num(items[x.id].repeatMonths), source: "MOTOR" }
+        ? { ...x, miles: num(items[x.id].miles) || num(x.miles), months: num(items[x.id].months) || num(x.months), repeatMiles: num(items[x.id].repeatMiles), repeatMonths: num(items[x.id].repeatMonths), source: "factory" }
         : x
     );
 }
