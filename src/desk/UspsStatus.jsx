@@ -39,6 +39,9 @@ async function look() {
     return { tone: "warn", text: "On, and USPS answered, but it didn't recognise the test address. Try a customer's address." };
   } catch (e) {
     const why = await reason(e);
+    if (/\b403\b/.test(why)) {
+      return { tone: "bad", text: "Off. Your USPS keys work, but USPS hasn't cleared this app to check addresses yet (403). USPS now asks for an Addresses API License, linked to the app in its Business Portal (cop.usps.com). Once that's done, press Check again." };
+    }
     return { tone: "bad", text: /sign-in/i.test(why) ? `Off. The keys are in, but USPS didn't accept them: ${why}. Copy the Consumer Key and Consumer Secret from your USPS app again, with no spaces before or after.` : `The keys are in, but the check failed: ${why}` };
   }
 }

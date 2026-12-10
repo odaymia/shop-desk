@@ -105,7 +105,13 @@ Deno.serve(async (req) => {
       const out = await usps("address", { streetAddress: street, secondaryAddress: str(body.unit).slice(0, 40), city, state: /^[A-Z]{2}$/.test(state) ? state : "", ZIPCode: zip });
       if (out.status === 429) return json({ busy: true });
       if (out.status === 404 || out.status === 400) return json({ found: false });
-      if (!out.ok) return json({ error: `USPS answered ${out.status}` }, 502);
+      if (!out.ok) {
+        /* USPS's own words, when it gives any. A 403 means the keys are
+           good but the app has no Addresses API License linked to it. */
+        const e = (out.data.error || {}) as Record<string, unknown>;
+        const said = str(e.message).slice(0, 200);
+        return json({ error: `USPS answered ${out.status}${said ? `: ${said}` : ""}` }, 502);
+      }
       /* passed on as USPS gave it; src/lib/uspsAddress.js reads it */
       return json({ found: true, usps: { address: out.data.address || {}, additionalInfo: out.data.additionalInfo || {}, corrections: out.data.corrections || [], matches: out.data.matches || [], warnings: out.data.warnings || [] } });
     }
