@@ -136,6 +136,105 @@ export function campaignResults({ rows, customers, orders, cfg = {}, windowDays 
   };
 }
 
+/* How the automatic emails are doing over a stretch of time.
+
+   `rows` are the emails they sent ({ kind, email, status, sent_at,
+   delivered_at, opened_at, clicked_at, bounced_at }), one per email, any
+   number per person: a thank-you after every visit, a reminder every oil
+   change. Emails sent before `since` are left out.
+
+   Each kind gets what the mail service reported (sent, delivered, opened,
+   clicked) and, from the shop's own tickets, who came in within
+   `windowDays` after one of their emails and what they spent. An invoice
+   counts once per kind, however many of that kind's emails came before it.
+   `all` is every kind together, where an invoice counts once in total, so
+   it can be less than the kinds added up (someone who got a reminder and a
+   win-back the same week). As with a campaign, this is who came in after
+   the email, not proof the email is why.
+
+   Returns { windowDays, kinds: { [kind]: numbers }, all: numbers }, where
+   numbers = { sent, delivered, opened, clicked, bounced, base, tracked,
+   emailed, people, tickets, sales, open, visits }. */
+export function automationResults({ rows, customers, orders, cfg = {}, windowDays = 10, since = 0, now = Date.now() }) {
+  const win = windowDays * DAY;
+  const good = [];
+  for (const r of rows || []) {
+    if (!r || r.status !== "sent" || !r.sent_at) continue;
+    const at = Date.parse(r.sent_at);
+    if (!Number.isFinite(at) || at < since) continue;
+    good.push({ ...r, at, e: normEmail(r.email) });
+  }
+  const idsByEmail = new Map(); // one address can sit on more than one customer record
+  for (const c of Object.values(customers || {})) {
+    const e = c && c.id ? normEmail(c.email) : "";
+    if (!e) continue;
+    if (!idsByEmail.has(e)) idsByEmail.set(e, []);
+    idsByEmail.get(e).push(c.id);
+  }
+  const invoices = Object.values(orders || {}).filter((o) => o && o.status === "invoiced" && o.customerId && num(o.invoicedAt) > 0);
+
+  const numbers = (set) => {
+    const out = { sent: set.length, delivered: 0, opened: 0, clicked: 0, bounced: 0 };
+    const sends = new Map(); // customer id -> their emails, oldest first
+    const people = new Set();
+    let newest = 0;
+    for (const r of set) {
+      if (r.delivered_at) out.delivered += 1;
+      if (r.opened_at) out.opened += 1;
+      if (r.clicked_at) out.clicked += 1;
+      if (r.bounced_at) out.bounced += 1;
+      if (r.at > newest) newest = r.at;
+      people.add(r.e);
+      for (const id of idsByEmail.get(r.e) || []) {
+        if (!sends.has(id)) sends.set(id, []);
+        sends.get(id).push(r);
+      }
+    }
+    for (const list of sends.values()) list.sort((a, b) => a.at - b.at);
+    const visits = new Map();
+    let tickets = 0;
+    for (const o of invoices) {
+      const list = sends.get(o.customerId);
+      if (!list) continue;
+      const at = num(o.invoicedAt);
+      /* the latest of their emails that went out before this invoice, if it is still within the window */
+      let hit = null;
+      for (const r of list) {
+        if (r.at >= at) break;
+        hit = r;
+      }
+      if (!hit || at > hit.at + win) continue;
+      const c = customers[o.customerId];
+      const total = num(orderTotals(o, cfg, c).total);
+      const v = visits.get(o.customerId) || { customerId: o.customerId, name: [c.first, c.last].filter(Boolean).join(" ") || c.company || c.email || "", email: c.email || "", clicked: false, opened: false, tickets: 0, sales: 0, first: at };
+      v.tickets += 1;
+      v.sales = Math.round((v.sales + total) * 100) / 100;
+      v.clicked = v.clicked || !!hit.clicked_at;
+      v.opened = v.opened || !!hit.opened_at;
+      if (at < v.first) v.first = at;
+      visits.set(o.customerId, v);
+      tickets += 1;
+    }
+    const list = [...visits.values()].sort((a, b) => b.sales - a.sales || a.first - b.first);
+    const base = out.delivered || out.sent;
+    return {
+      ...out,
+      base,
+      tracked: out.delivered + out.opened + out.clicked + out.bounced > 0,
+      emailed: people.size,
+      people: list.length,
+      tickets,
+      sales: Math.round(list.reduce((t, v) => t + v.sales, 0) * 100) / 100,
+      open: newest > 0 && now < newest + win, // the newest email's window hasn't closed
+      visits: list,
+    };
+  };
+
+  const kinds = {};
+  for (const k of new Set(good.map((r) => r.kind || ""))) kinds[k] = numbers(good.filter((r) => (r.kind || "") === k));
+  return { windowDays, kinds, all: numbers(good) };
+}
+
 /* The people behind one number, for a follow-up or a look: "clicked",
    "opened", "bounced", "complained", or "quiet" (delivered, never opened). */
 export function recipientsWho(rows, what) {

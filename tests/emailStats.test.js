@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as nodeModule from "node:module";
-import { pct, campaignNumbers, linkLabel, linkTable, campaignResults, recipientsWho } from "../src/lib/emailStats.js";
+import { pct, campaignNumbers, linkLabel, linkTable, campaignResults, recipientsWho, automationResults } from "../src/lib/emailStats.js";
 
 test("pct: rounds, shows small rates, and never divides by nothing", () => {
   assert.equal(pct(42, 100), "42%");
@@ -156,4 +156,53 @@ test("email webhook: genuine notices are accepted, forged or stale ones are not"
   // kinds we don't record, and notices with no email id
   assert.equal(readEvent(ev("email.sent", {}), unsub), null);
   assert.equal(readEvent({ type: "email.opened", data: {} }, unsub), null);
+});
+
+test("automationResults: per automation, what was opened and clicked and who came in within 10 days", () => {
+  const sent = (kind, email, at, extra = {}) => ({ kind, email, status: "sent", sent_at: iso(at), ...extra });
+  const rows = [
+    sent("oil", "ana@example.com", t0, { delivered_at: iso(t0), opened_at: iso(t0 + 3600e3), clicked_at: iso(t0 + 3700e3) }),
+    sent("oil", "ben@example.com", t0, { delivered_at: iso(t0), opened_at: iso(t0 + day) }),
+    sent("oil", "cy@example.com", t0 + 40 * day, { delivered_at: iso(t0 + 40 * day) }),
+    sent("thanks", "ana@example.com", t0 + 6 * day, { delivered_at: iso(t0 + 6 * day) }), // after her visit on day 5
+    sent("winback", "ben@example.com", t0 + 2 * day),
+    { kind: "oil", email: "dee@example.com", status: "skipped" }, // never sent
+    sent("oil", "ana@example.com", t0 - 50 * day), // before the stretch being looked at
+  ];
+  const orders = {
+    o1: ticket("o1", "a", t0 + 5 * day, 100), // Ana, 5 days after her reminder
+    o2: ticket("o2", "a", t0 + 9 * day, 60), // again: within 10 days of the reminder and 3 days after the thank-you
+    o3: ticket("o3", "b", t0 + 11 * day, 80), // Ben: a day too late for the reminder, in time for the win-back
+    o4: ticket("o4", "b", t0 - day, 80), // before any email
+    o5: ticket("o5", "c", t0 + 45 * day, 50), // Cy, 5 days after his
+    o6: ticket("o6", "d", t0 + 5 * day, 500), // Dee was never emailed
+    o7: ticket("o7", "a", t0 + 7 * day, 999, "estimate"), // not an invoice
+  };
+  const r = automationResults({ rows, customers, orders, cfg, windowDays: 10, since: t0 - day, now: t0 + 90 * day });
+  const oil = r.kinds.oil;
+  assert.deepEqual([oil.sent, oil.delivered, oil.opened, oil.clicked, oil.emailed], [3, 3, 2, 1, 3]);
+  assert.deepEqual([oil.people, oil.tickets, oil.sales], [2, 3, 210]); // Ana 100 + 60, Cy 50; Ben was late
+  assert.deepEqual(oil.visits.map((v) => [v.name, v.tickets, v.sales, v.clicked]), [["Ana Lopez", 2, 160, true], ["Cy Vo", 1, 50, false]]);
+  // the thank-you went out after the first visit, so only the second one follows it
+  assert.deepEqual([r.kinds.thanks.sent, r.kinds.thanks.people, r.kinds.thanks.tickets, r.kinds.thanks.sales], [1, 1, 1, 60]);
+  assert.deepEqual([r.kinds.winback.people, r.kinds.winback.sales, r.kinds.winback.tracked], [1, 80, false]);
+  // all together: every invoice once, though one of Ana's followed two different emails
+  assert.deepEqual([r.all.sent, r.all.people, r.all.tickets, r.all.sales], [5, 3, 4, 290]);
+  assert.equal(r.all.open, false);
+  // while the newest email's 10 days are still running, the total can still grow
+  assert.equal(automationResults({ rows, customers, orders, cfg, windowDays: 10, since: t0 - day, now: t0 + 44 * day }).kinds.oil.open, true);
+  // nothing sent: no kinds, zeros all round
+  const none = automationResults({ rows: [], customers, orders, cfg });
+  assert.deepEqual([Object.keys(none.kinds).length, none.all.sent, none.all.sales, none.all.tracked], [0, 0, 0, false]);
+});
+
+test("automationResults: an invoice counts once per automation, for the latest email before it", () => {
+  const rows = [
+    { kind: "thanks", email: "ana@example.com", status: "sent", sent_at: iso(t0) },
+    { kind: "thanks", email: "ana@example.com", status: "sent", sent_at: iso(t0 + 4 * day), clicked_at: iso(t0 + 4 * day + 60e3) },
+  ];
+  const orders = { o1: ticket("o1", "a", t0 + 6 * day, 100) }; // inside both emails' 10 days
+  const r = automationResults({ rows, customers, orders, cfg, windowDays: 10, now: t0 + 60 * day });
+  assert.deepEqual([r.kinds.thanks.sent, r.kinds.thanks.emailed, r.kinds.thanks.tickets, r.kinds.thanks.sales], [2, 1, 1, 100]);
+  assert.equal(r.kinds.thanks.visits[0].clicked, true); // the second email is the one she clicked
 });

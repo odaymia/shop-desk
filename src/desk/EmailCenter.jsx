@@ -11,7 +11,8 @@ import { EmailBuilder, EmailPreview } from "./EmailBuilder.jsx";
 import { TEMPLATES, specBlocks, upcomingHolidays, emailPhotoUrl } from "../lib/emailBlocks.js";
 import { Postcards } from "./Postcards.jsx";
 import { EmailReport } from "./EmailReport.jsx";
-import { campaignNumbers, pct } from "../lib/emailStats.js";
+import { campaignNumbers, pct, automationResults } from "../lib/emailStats.js";
+import { fmtMoney } from "../lib/invoice.js";
 
 /* Marketing: write and send email campaigns, set up the automatic emails,
    mail oil change postcards, the email list, and the sender settings. Sending itself happens in the "email" Edge
@@ -425,35 +426,96 @@ async function errText(e) {
 
 /* ---------- automations ---------- */
 
+const AUTO_WINDOW_DAYS = 10;
+const AUTO_SPANS = [
+  [30, "Last 30 days"],
+  [90, "Last 90 days"],
+  [365, "Last 12 months"],
+];
+
+/* One automatic email's numbers (or all of them together): what the mail
+   service reported, and who came in within 10 days according to the shop's
+   own tickets. `n` is one entry of automationResults, or undefined when
+   nothing went out. */
+function AutoNumbers({ n, tracking, who }) {
+  if (!n || !n.sent) return <p className="muted" style={{ margin: "10px 0 0" }}>Nothing sent in this stretch.</p>;
+  const tile = (label, value, sub) => (
+    <div className="emTile">
+      <span className="emTileLabel">{label}</span>
+      <b className="emTileValue">{value}</b>
+      {sub ? <span className="emTileSub">{sub}</span> : null}
+    </div>
+  );
+  const seen = tracking && n.tracked;
+  return (
+    <>
+      <div className="emTiles five" style={{ marginTop: 12 }}>
+        {tile("Sent", n.sent.toLocaleString(), n.emailed !== n.sent ? `to ${n.emailed.toLocaleString()} people` : "")}
+        {tile("Opened", seen ? pct(n.opened, n.base) : "—", seen ? n.opened.toLocaleString() : "no data yet")}
+        {tile("Clicked", seen ? pct(n.clicked, n.base) : "—", seen ? n.clicked.toLocaleString() : "no data yet")}
+        {tile(`Came in within ${AUTO_WINDOW_DAYS} days`, n.people.toLocaleString(), `${n.tickets.toLocaleString()} ${n.tickets === 1 ? "ticket" : "tickets"}${n.emailed ? ` · ${pct(n.people, n.emailed)} of people emailed` : ""}`)}
+        {tile("Sales", fmtMoney(n.sales), n.open ? "still counting" : "")}
+      </div>
+      {who && n.visits.length > 0 && (
+        <details style={{ marginTop: 10 }}>
+          <summary className="muted" style={{ cursor: "pointer" }}>Who came in ({n.visits.length})</summary>
+          <div className="tableCard" style={{ marginTop: 8 }}>
+            <table className="dk">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>First visit after</th>
+                  <th>Email</th>
+                  <th className="r">Tickets</th>
+                  <th className="r">Sales</th>
+                </tr>
+              </thead>
+              <tbody>
+                {n.visits.slice(0, 25).map((v) => (
+                  <tr key={v.customerId}>
+                    <td>
+                      <b>{v.name}</b>
+                    </td>
+                    <td className="muted">{fmtDate(v.first)}</td>
+                    <td className="muted">{v.clicked ? "Clicked" : v.opened ? "Opened" : "No open recorded"}</td>
+                    <td className="r num">{v.tickets}</td>
+                    <td className="r num">{fmtMoney(v.sales)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {n.visits.length > 25 && <p className="muted" style={{ margin: "8px 14px" }}>And {n.visits.length - 25} more.</p>}
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
 function Automations({ shop, cfg, saveCfg, flash }) {
   const [auto, setAuto] = useState(() => automationsOf(cfg));
   const [open, setOpen] = useState("");
-  const [stats, setStats] = useState({});
-  const [rates, setRates] = useState({}); // per automation: opens and clicks over the last 30 days
   const [running, setRunning] = useState(false);
   useEffect(() => setAuto(automationsOf(cfg)), [cfg]);
+  /* how they're doing: what the mail service reported, and who came in
+     within 10 days of their email, over the stretch picked at the top */
+  const [days, setDays] = useState(30);
+  const [sentRows, setSentRows] = useState(null); // { rows, tracking } | null while loading
   useEffect(() => {
+    let live = true;
+    setSentRows(null);
     cloud
-      .listEmailMessages(200)
-      .then((l) => {
-        const month = Date.now() - 30 * 86400000;
-        const s = {};
-        const t = {};
-        for (const m of l) {
-          if (m.kind === "campaign" || !(Date.parse(m.created_at) > month)) continue;
-          s[m.kind] = (s[m.kind] || 0) + (m.counts.sent || 0);
-          const n = campaignNumbers(m);
-          if (!n.tracked) continue;
-          const a = (t[m.kind] = t[m.kind] || { base: 0, opened: 0, clicked: 0 });
-          a.base += n.base;
-          a.opened += n.opened;
-          a.clicked += n.clicked;
-        }
-        setStats(s);
-        setRates(t);
-      })
-      .catch(() => {});
-  }, []);
+      .emailAutomationRows(new Date(Date.now() - days * 86400000).toISOString())
+      .then((d) => live && setSentRows(d))
+      .catch(() => live && setSentRows({ rows: [], tracking: false, failed: true }));
+    return () => {
+      live = false;
+    };
+  }, [days]);
+  const results = useMemo(
+    () => (sentRows ? automationResults({ rows: sentRows.rows, customers: shop.customers, orders: shop.orders, cfg, windowDays: AUTO_WINDOW_DAYS, since: Date.now() - days * 86400000 }) : null),
+    [sentRows, shop.customers, shop.orders, cfg, days]
+  );
   const setA = (k, patch) => setAuto({ ...auto, [k]: { ...auto[k], ...patch } });
   const services = useMemo(() => emailServices(shop, cfg), [shop.jobs, shop.parts, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async (next = auto) => {
@@ -490,6 +552,27 @@ function Automations({ shop, cfg, saveCfg, flash }) {
           {running ? "Checking…" : "Check and send now"}
         </button>
       </div>
+
+      <div className="card" style={{ padding: 16, marginBottom: 12 }}>
+        <div className="rowBtns" style={{ alignItems: "center", justifyContent: "space-between" }}>
+          <b style={{ fontSize: 17 }}>How they're doing</b>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Stretch of time">
+            {AUTO_SPANS.map(([d, label]) => (
+              <option key={d} value={d}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {!results ? <p className="muted" style={{ margin: "10px 0 0" }}>Loading…</p> : <AutoNumbers n={results.all} tracking={sentRows.tracking} />}
+        <p className="legalNote" style={{ margin: "10px 0 0" }}>
+          All four together. Came in and Sales are from your own tickets: customers with an invoice in the{" "}
+          {AUTO_WINDOW_DAYS} days after one of these emails went out to them. It shows who came in after the email, not
+          that the email is why; some would have come in anyway. Opens run high, because iPhone Mail loads every email
+          in the background. Clicks are the number to trust.
+          {sentRows && sentRows.failed ? " The numbers couldn't be loaded just now." : ""}
+        </p>
+      </div>
       {Object.keys(DEFAULT_AUTOMATIONS).map((k) => {
         const a = auto[k];
         const info = AUTOMATION_INFO[k];
@@ -499,11 +582,7 @@ function Automations({ shop, cfg, saveCfg, flash }) {
             <div className="rowBtns" style={{ alignItems: "center", justifyContent: "space-between" }}>
               <div>
                 <b style={{ fontSize: 17 }}>{info.title}</b>
-                <div className="muted">
-                  {info.when}
-                  {stats[k] ? ` · ${stats[k]} sent in the last 30 days` : ""}
-                  {rates[k] ? ` · ${pct(rates[k].opened, rates[k].base)} opened · ${pct(rates[k].clicked, rates[k].base)} clicked` : ""}
-                </div>
+                <div className="muted">{info.when}</div>
               </div>
               <div className="rowBtns" style={{ alignItems: "center" }}>
                 <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 600 }}>
@@ -523,6 +602,7 @@ function Automations({ shop, cfg, saveCfg, flash }) {
                 </button>
               </div>
             </div>
+            {results ? <AutoNumbers n={results.kinds[k]} tracking={sentRows.tracking} who /> : null}
             {open === k && (
               <div style={{ display: "grid", gridTemplateColumns: "minmax(300px,1fr) minmax(300px,1fr)", gap: 20, marginTop: 14 }}>
                 <div>

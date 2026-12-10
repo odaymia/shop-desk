@@ -682,6 +682,49 @@ async function emailCampaignDetail(messageId) {
   }
   return { rows, clicks, tracking };
 }
+/* Every automatic email (thank-you, reminder, win-back, welcome) sent since
+   `sinceIso`, with what happened to it: [{ kind, email, status, sent_at,
+   delivered_at, opened_at, clicked_at, bounced_at }]. For the numbers on
+   the Automations tab. `tracking` is false when the tracking columns
+   aren't there yet. */
+async function emailAutomationRows(sinceIso) {
+  if (!state.linked) return { rows: [], tracking: false };
+  const since = new Date(sinceIso);
+  /* a day's emails are written a little before they go out */
+  const from = new Date(since.getTime() - 3 * 86400000).toISOString();
+  const kindOf = {};
+  for (let at = 0; ; at += 1000) {
+    const { data, error } = await supabase.from("email_messages").select("id, kind").eq("shop_id", state.shopId).neq("kind", "campaign").neq("kind", "test").gte("created_at", from).order("created_at").range(at, at + 999);
+    if (error) throw error;
+    for (const m of data || []) kindOf[m.id] = m.kind;
+    if (!data || data.length < 1000) break;
+  }
+  const ids = Object.keys(kindOf);
+  const base = "id, message_id, email, status, sent_at";
+  const more = ", delivered_at, opened_at, clicked_at, bounced_at";
+  const load = async (cols) => {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const some = ids.slice(i, i + 100);
+      for (let at = 0; ; at += 1000) {
+        const { data, error } = await supabase.from("email_outbox").select(cols).eq("shop_id", state.shopId).in("message_id", some).eq("status", "sent").gte("sent_at", since.toISOString()).order("id").range(at, at + 999);
+        if (error) throw error;
+        out.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+    }
+    return out;
+  };
+  let rows;
+  let tracking = true;
+  try {
+    rows = await load(base + more);
+  } catch {
+    tracking = false;
+    rows = await load(base);
+  }
+  return { rows: rows.map((r) => ({ ...r, kind: kindOf[r.message_id] || "" })), tracking };
+}
 async function listSuppressions() {
   if (!state.linked) return [];
   const out = [];
@@ -802,6 +845,7 @@ export const cloud = {
   saveEmailMessage,
   listEmailMessages,
   emailCampaignDetail,
+  emailAutomationRows,
   listSuppressions,
   setSuppressed,
   listMailKeys,

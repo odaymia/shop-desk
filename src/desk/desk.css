@@ -594,6 +594,7 @@ table.dk td .sub.oemUnv { color:var(--warn); }
 .emHead strong { font-size:18px; }
 .emTiles { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:10px; }
 .emTiles.three { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+.emTiles.five { grid-template-columns:repeat(5, minmax(0, 1fr)); }
 .emTile { display:flex; flex-direction:column; gap:2px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#fff; min-width:0; }
 .emTileLabel { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
 .emTileValue { font-size:24px; line-height:1.15; font-variant-numeric:tabular-nums; }
