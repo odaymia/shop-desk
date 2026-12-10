@@ -18,6 +18,7 @@ import { DEFAULT_SERVICE_INTERVALS, normalizeServiceIntervals } from "../lib/ser
 import { DEFAULT_SYMPTOMS, DEFAULT_SYMPTOMS_MAP } from "../lib/symptoms.js";
 import { FINDINGS_BY_CATEGORY } from "../lib/findings.js";
 import { sGetAll, sSet, cloud } from "../storage/index.js";
+import { UspsStatus } from "./UspsStatus.jsx";
 import { connectStatus, connectLink, listReaders, registerReader, platformFeeCfg, cardPaymentStats } from "../lib/payments.js";
 import { serviceRows, serviceFileText, serviceFileName, loyaltyRows, loyaltyFileText, loyaltyFileName } from "../lib/carfaxExport.js";
 import { fmtMoney } from "../lib/invoice.js";
@@ -224,6 +225,7 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
           <Field label="Address">
             <Text value={d.shopAddress} onChange={set("shopAddress")} placeholder="1234 Main St, San Diego, CA 92101" />
           </Field>
+          <UspsStatus />
           <div className="fldRow">
             <Field label="Phone">
               <Text value={d.shopPhone} onChange={set("shopPhone")} inputMode="tel" />

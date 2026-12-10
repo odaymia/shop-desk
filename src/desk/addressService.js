@@ -23,6 +23,10 @@ export function uspsReady() {
   }
   return known.pending;
 }
+/* Forget the answer, so the next form asks again (after the keys are fixed). */
+export function resetUspsReady() {
+  known = { at: 0, value: false, pending: null };
+}
 export function useUspsReady() {
   const [ready, setReady] = useState(known.value);
   useEffect(() => {
