@@ -5,11 +5,17 @@ import { bayCard } from "../lib/bay.js";
 import { vehicleName } from "./useShop.js";
 import { fmtDate } from "./ui.jsx";
 import defaultLogo from "../assets/genie-logo.png";
+import { useAwake } from "./kiosk.js";
 
 /* The shop-floor bay screen. A tablet by the bays runs this and shows — in
    big letters — the work on whatever car the front desk sent. One screen can
    watch a single bay full-size, or several bays side by side (say a big TV
-   over the shop floor). The choice is remembered on the device. */
+   over the shop floor). The choice is remembered on the device.
+
+   A tablet left by the bays is locked into this screen (`onLock`, from the
+   desk): full screen, awake, and nothing else in the program within reach
+   until someone enters the staff code. `locked` is that state: no way to
+   change bays or leave from here. */
 const LS_KEY = "sd.bayDisplayIds"; // JSON array of bay ids
 const OLD_KEY = "sd.bayDisplayId"; // the earlier single-bay key, migrated in
 
@@ -36,8 +42,9 @@ const writeBays = (ids) => {
   }
 };
 
-export function BayDisplay({ shop, cfg }) {
+export function BayDisplay({ shop, cfg, locked, onLock }) {
   const bays = cfg.bays || [];
+  useAwake(true); // a bay screen nobody touches must not go dark
   const [chosenIds, setChosenIds] = useState(readBays);
   /* keep the order the bays are listed in settings, and drop any that were
      removed there since this device last chose */
@@ -68,11 +75,12 @@ export function BayDisplay({ shop, cfg }) {
     setPicking(true);
   };
   const toggle = (id) => setTemp((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
-  const confirm = () => {
+  const confirm = (lock) => {
     const ordered = bays.filter((b) => temp.includes(b.id)).map((b) => b.id);
     writeBays(ordered);
     setChosenIds(ordered);
     setPicking(false);
+    if (lock && onLock) onLock();
   };
 
   if (!bays.length)
@@ -92,6 +100,7 @@ export function BayDisplay({ shop, cfg }) {
           <h1>Which bays should this screen show?</h1>
           <p className="muted">
             Pick one for a full-screen bay, or several to watch side by side. Remembered on this device.
+            {onLock ? " On a tablet by the bays, lock it: the screen fills the tablet and stays on, and the rest of the program is out of reach until someone enters the staff code." : ""}
           </p>
           <div className="bayPickGrid">
             {bays.map((b) => {
@@ -105,8 +114,13 @@ export function BayDisplay({ shop, cfg }) {
             })}
           </div>
           <div className="rowBtns" style={{ marginTop: 18 }}>
-            <button className="btn primary" disabled={!temp.length} onClick={confirm}>
-              {temp.length > 1 ? `Show these ${temp.length} bays` : "Show bay"}
+            {onLock && (
+              <button className="btn primary" disabled={!temp.length} onClick={() => confirm(true)}>
+                {temp.length > 1 ? `Show these ${temp.length} bays full screen and lock` : "Show full screen and lock"}
+              </button>
+            )}
+            <button className={`btn ${onLock ? "" : "primary"}`} disabled={!temp.length} onClick={() => confirm(false)}>
+              {onLock ? "Show here without locking" : temp.length > 1 ? `Show these ${temp.length} bays` : "Show bay"}
             </button>
             {!!chosen.length && (
               <button className="btn" onClick={() => setPicking(false)}>
@@ -131,9 +145,18 @@ export function BayDisplay({ shop, cfg }) {
     <div className={`bayScreen ${multi ? "bayMulti" : ""}`}>
       <div className="bayTop">
         <span className="bayName">{multi ? `${chosenBays.length} bays` : chosenBays[0].name}</span>
-        <button className="linkish" onClick={startPick}>
-          Change
-        </button>
+        {!locked && (
+          <span className="bayTopBtns">
+            {onLock && (
+              <button className="linkish" onClick={onLock} title="Fill the screen and hide the rest of the program; a staff code gets you back">
+                Full screen and lock
+              </button>
+            )}
+            <button className="linkish" onClick={startPick}>
+              Change
+            </button>
+          </span>
+        )}
       </div>
       {multi ? (
         <div className="bayGrid">

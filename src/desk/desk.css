@@ -192,6 +192,12 @@ textarea.ta:focus { outline:2px solid var(--signal); outline-offset:1px; }
 .bayTop { display:flex; align-items:center; justify-content:space-between; padding:12px 24px; background:#111827; border-bottom:1px solid #1f2937; }
 .bayTop .bayName { font-size:24px; font-weight:800; letter-spacing:.02em; }
 .bayTop .linkish { color:#93c5fd; text-decoration:underline; background:none; border:none; cursor:pointer; font-size:15px; }
+.bayTopBtns { display:flex; gap:22px; align-items:center; }
+/* locked on a bay tablet: the whole screen, edge to edge, and nothing to drag, pinch or select */
+.kiosk.kioskBay { background:#0f172a; overscroll-behavior:none; touch-action:pan-y; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.kiosk.kioskBay .bayScreen { min-height:100vh; min-height:100dvh; box-sizing:border-box; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.kiosk.kioskBay .deskBody { background:#0f172a; color:#fff; }
+.kiosk.kioskBay .kioskExit { background:#1f2937; border-color:#374151; opacity:.35; }
 .bayIdle { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center; padding:48px 24px; color:#cbd5e1; min-height:60vh; }
 .bayIdle img { max-width:240px; opacity:.85; }
 .bayIdle p { font-size:26px; max-width:640px; }

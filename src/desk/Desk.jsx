@@ -20,6 +20,7 @@ import { PrintTicket } from "./PrintTicket.jsx";
 import { StartTicket } from "./StartTicket.jsx";
 import { SignatureStation } from "./Signing.jsx";
 import { BayDisplay } from "./BayDisplay.jsx";
+import { enterFullscreen, leaveFullscreen, useKioskScreen } from "./kiosk.js";
 import { Fleet } from "./Fleet.jsx";
 import { Cashier, dueOrders } from "./Cashier.jsx";
 import { AppointmentRequests } from "./AppointmentRequests.jsx";
@@ -193,28 +194,45 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
   const [starting, setStarting] = useState(false);
   /* Kiosk lock: on the signature tablet, hide the whole desk behind the
      signature pad so customers and unauthorized staff can't wander into the
-     program. Per-device (localStorage) with a code to get back out. */
-  const [locked, setLocked] = useState(() => lsGet("sd:kioskLock") === "1");
+     program; on a bay tablet, behind the bay display, full screen. Per-device
+     (localStorage: "1" for the signature pad, "bay" for the bay display)
+     with a code to get back out. It survives a reload, so the tablet opens
+     straight back into its screen. */
+  const [locked, setLocked] = useState(() => {
+    const v = lsGet("sd:kioskLock");
+    return v === "bay" ? "bay" : v === "1" ? "sign" : "";
+  });
   const [unlocking, setUnlocking] = useState(false);
+  useKioskScreen(locked === "bay");
   const employees = roster.filter((e) => e.active !== false);
 
-  const lockKiosk = () => {
+  /* → true when the screen is now locked */
+  const lockKiosk = (kind = "sign") => {
+    const bay = kind === "bay";
     let code = lsGet("sd:kioskCode") || "";
     if (!code) {
-      const set = window.prompt("Set a code to unlock the signature pad later (4–8 digits):");
-      if (set == null) return;
-      if (!/^\d{4,8}$/.test(set.trim())) return flash("Enter 4 to 8 digits.", "out");
+      const set = window.prompt(`Set a code to unlock ${bay ? "this screen" : "the signature pad"} later (4–8 digits):`);
+      if (set == null) return false;
+      if (!/^\d{4,8}$/.test(set.trim())) {
+        flash("Enter 4 to 8 digits.", "out");
+        return false;
+      }
       code = set.trim();
       lsSet("sd:kioskCode", code);
     }
-    lsSet("sd:kioskLock", "1");
-    setPage("signpad");
-    setLocked(true);
+    lsSet("sd:kioskLock", bay ? "bay" : "1");
+    setPage(bay ? "baydisplay" : "signpad");
+    setLocked(bay ? "bay" : "sign");
+    /* full screen has to be asked for from a tap; if setting the code got in
+       the way of this one, the first touch on the locked screen does it */
+    if (bay) enterFullscreen();
+    return true;
   };
   const tryUnlock = (entered) => {
     if (String(entered).trim() === (lsGet("sd:kioskCode") || "")) {
       lsDel("sd:kioskLock");
-      setLocked(false);
+      if (locked === "bay") leaveFullscreen();
+      setLocked("");
       setUnlocking(false);
       return true;
     }
@@ -293,6 +311,18 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
       <div className="bootWrap">
         <div className="bootPulse" />
         <p className="bootTxt">Opening the front desk…</p>
+      </div>
+    );
+  }
+
+  if (locked === "bay") {
+    return (
+      <div className="kiosk kioskBay">
+        <BayDisplay shop={shop} cfg={cfg} locked />
+        <button className="kioskExit" onClick={() => setUnlocking(true)} title="Staff: unlock">
+          🔒
+        </button>
+        {unlocking && <KioskUnlock onClose={() => setUnlocking(false)} onTry={tryUnlock} />}
       </div>
     );
   }
@@ -397,8 +427,8 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
           {page === "staff" && <Staff roster={roster} saveRoster={saveRoster} flash={flash} />}
           {page === "reports" && <Reports shop={shop} cfg={cfg} employees={roster} nav={nav} />}
           {page === "analytics" && <Analytics shop={shop} cfg={cfg} nav={nav} flash={flash} />}
-          {page === "signpad" && <SignatureStation shop={shop} cfg={cfg} flash={flash} onLock={lockKiosk} />}
-          {page === "baydisplay" && <BayDisplay shop={shop} cfg={cfg} />}
+          {page === "signpad" && <SignatureStation shop={shop} cfg={cfg} flash={flash} onLock={() => lockKiosk("sign")} />}
+          {page === "baydisplay" && <BayDisplay shop={shop} cfg={cfg} onLock={() => lockKiosk("bay")} />}
           {page === "settings" && (
             <DeskSettings
               cfg={cfg}
