@@ -64,8 +64,10 @@ async function usps(path: string, params: Record<string, string>) {
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
   const call = async () => fetch(`${USPS}/addresses/v3/${path}?${q.toString()}`, { headers: { Authorization: `Bearer ${await accessToken()}`, Accept: "application/json" } });
   let res = await call();
-  if (res.status === 401) {
-    token = { value: "", until: 0 }; // an expired token: sign in again, once
+  if (res.status === 401 || res.status === 403) {
+    /* an expired token, or one issued before the app's permissions changed
+       (USPS: "refresh your token" after linking a license): sign in again, once */
+    token = { value: "", until: 0 };
     res = await call();
   }
   const data = await res.json().catch(() => ({}));
