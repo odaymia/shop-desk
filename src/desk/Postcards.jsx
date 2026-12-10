@@ -3,6 +3,9 @@ import { cloud } from "../storage/index.js";
 import { Field, Text, Modal, fmtDate } from "./ui.jsx";
 import { duePostcards, renderPostcard, mailOf, DEFAULT_STEPS, STEP_LABELS, PHOTO_LIBRARY, photoOf, OIL_TYPES, couponIdsFor } from "../lib/postcards.js";
 import { cardPhotoUrl } from "../lib/postcards.js";
+import { postcardResults } from "../lib/mailStats.js";
+import { pct } from "../lib/emailStats.js";
+import { fmtMoney } from "../lib/invoice.js";
 import { couponText } from "../lib/website.js";
 import { emailOpts } from "./emailRunner.js";
 
@@ -59,6 +62,192 @@ function CardPreview({ html, label }) {
       <div style={{ width: 420, height: 286, overflow: "hidden", border: "1px solid var(--line)", borderRadius: 8, background: "#fff" }}>
         <iframe title={label} srcDoc={html} sandbox="" style={{ width: 600, height: 408, border: 0, transform: "scale(.7)", transformOrigin: "0 0" }} />
       </div>
+    </div>
+  );
+}
+
+const CARD_SPANS = [
+  [30, "Last 30 days"],
+  [90, "Last 90 days"],
+  [365, "Last 12 months"],
+];
+const CARD_WINDOWS = [10, 30, 60];
+
+/* How the postcards are doing. A card can't say it was opened, so this is
+   from the shop's own tickets: who came in after a card was mailed to them
+   and what they spent, in all, by card of the series and by batch. */
+function PostcardNumbers({ shop, cfg }) {
+  const [days, setDays] = useState(90);
+  const [windowDays, setWindowDays] = useState(30);
+  const [sent, setSent] = useState(null); // rows | null while loading
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setSent(null);
+    cloud
+      .mailSendsSince(new Date(Date.now() - days * 86400000).toISOString())
+      .then((rows) => {
+        if (!live) return;
+        setSent(rows);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!live) return;
+        setSent([]);
+        setFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [days]);
+  const r = useMemo(
+    () => (sent ? postcardResults({ sends: sent, customers: shop.customers, orders: shop.orders, cfg, windowDays, since: Date.now() - days * 86400000 }) : null),
+    [sent, shop.customers, shop.orders, cfg, windowDays, days]
+  );
+  const tile = (label, value, sub) => (
+    <div className="emTile">
+      <span className="emTileLabel">{label}</span>
+      <b className="emTileValue">{value}</b>
+      {sub ? <span className="emTileSub">{sub}</span> : null}
+    </div>
+  );
+  return (
+    <div className="card" style={{ padding: 16, marginTop: 26 }}>
+      <div className="rowBtns" style={{ alignItems: "center", justifyContent: "space-between" }}>
+        <b style={{ fontSize: 17 }}>How the postcards are doing</b>
+        <div className="rowBtns" style={{ alignItems: "center" }}>
+          <select value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))} aria-label="How long after mailing a visit counts">
+            {CARD_WINDOWS.map((d) => (
+              <option key={d} value={d}>
+                Came in within {d} days
+              </option>
+            ))}
+          </select>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Stretch of time">
+            {CARD_SPANS.map(([d, label]) => (
+              <option key={d} value={d}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {!r ? (
+        <p className="muted" style={{ margin: "10px 0 0" }}>Loading…</p>
+      ) : !r.all.mailed ? (
+        <p className="muted" style={{ margin: "10px 0 0" }}>{failed ? "The numbers couldn't be loaded just now." : "No postcards mailed in this stretch."}</p>
+      ) : (
+        <>
+          <div className="emTiles four" style={{ marginTop: 12 }}>
+            {tile("Mailed", r.all.mailed.toLocaleString(), `to ${r.all.people.toLocaleString()} ${r.all.people === 1 ? "customer" : "customers"}${r.all.failed ? ` · ${r.all.failed} not mailed` : ""}`)}
+            {tile(`Came in within ${windowDays} days`, r.all.cameIn.toLocaleString(), `${pct(r.all.cameIn, r.all.people)} of customers mailed`)}
+            {tile("Tickets", r.all.tickets.toLocaleString())}
+            {tile("Sales", fmtMoney(r.all.sales), r.all.open ? "still counting" : "")}
+          </div>
+          <div className="tableCard" style={{ marginTop: 12 }}>
+            <table className="dk">
+              <thead>
+                <tr>
+                  <th>Card</th>
+                  <th className="r">Mailed</th>
+                  <th className="r">Came in</th>
+                  <th className="r">Tickets</th>
+                  <th className="r">Sales</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.steps.map((s, k) =>
+                  s.mailed ? (
+                    <tr key={k}>
+                      <td>
+                        <b>{STEP_LABELS[k]}</b>
+                      </td>
+                      <td className="r num">{s.mailed.toLocaleString()}</td>
+                      <td className="r num">
+                        {s.cameIn.toLocaleString()} <span className="muted">({pct(s.cameIn, s.people)})</span>
+                      </td>
+                      <td className="r num">{s.tickets.toLocaleString()}</td>
+                      <td className="r num">{fmtMoney(s.sales)}</td>
+                    </tr>
+                  ) : null
+                )}
+              </tbody>
+            </table>
+          </div>
+          {r.batches.length > 1 && (
+            <details style={{ marginTop: 10 }}>
+              <summary className="muted" style={{ cursor: "pointer" }}>By batch ({r.batches.length})</summary>
+              <div className="tableCard" style={{ marginTop: 8 }}>
+                <table className="dk">
+                  <thead>
+                    <tr>
+                      <th>Mailed on</th>
+                      <th className="r">Cards</th>
+                      <th className="r">Came in</th>
+                      <th className="r">Tickets</th>
+                      <th className="r">Sales</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.batches.slice(0, 60).map((b) => (
+                      <tr key={b.batchId}>
+                        <td>
+                          {fmtDate(b.at)}
+                          {b.open ? <span className="sub muted">still counting</span> : null}
+                        </td>
+                        <td className="r num">{b.mailed.toLocaleString()}</td>
+                        <td className="r num">
+                          {b.cameIn.toLocaleString()} <span className="muted">({pct(b.cameIn, b.people)})</span>
+                        </td>
+                        <td className="r num">{b.tickets.toLocaleString()}</td>
+                        <td className="r num">{fmtMoney(b.sales)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+          {r.all.visits.length > 0 && (
+            <details style={{ marginTop: 10 }}>
+              <summary className="muted" style={{ cursor: "pointer" }}>Who came in ({r.all.visits.length})</summary>
+              <div className="tableCard" style={{ marginTop: 8 }}>
+                <table className="dk">
+                  <thead>
+                    <tr>
+                      <th>Customer</th>
+                      <th>First visit after</th>
+                      <th>After their</th>
+                      <th className="r">Tickets</th>
+                      <th className="r">Sales</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.all.visits.slice(0, 25).map((v) => (
+                      <tr key={v.customerId}>
+                        <td>
+                          <b>{v.name}</b>
+                        </td>
+                        <td className="muted">{fmtDate(v.first)}</td>
+                        <td className="muted">{STEP_LABELS[v.step]}</td>
+                        <td className="r num">{v.tickets}</td>
+                        <td className="r num">{fmtMoney(v.sales)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {r.all.visits.length > 25 && <p className="muted" style={{ margin: "8px 14px" }}>And {r.all.visits.length - 25} more.</p>}
+              </div>
+            </details>
+          )}
+        </>
+      )}
+      <p className="legalNote" style={{ margin: "10px 0 0" }}>
+        From your own tickets: customers with an invoice in the {windowDays} days after a card was mailed to them. A card
+        takes about 3–5 business days to arrive, so a short window misses people. A visit counts once, for the last
+        card mailed before it. It shows who came in after the card, not that the card is why; some would have come in
+        anyway. A postcard can't report being opened, so there is no opened or clicked number.
+      </p>
     </div>
   );
 }
@@ -432,6 +621,8 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
           </tbody>
         </table>
       </div>
+
+      <PostcardNumbers shop={shop} cfg={cfg} />
 
       {sends.length > 0 && (
         <>

@@ -770,6 +770,18 @@ async function listMailSends(limit = 100) {
   if (error) return [];
   return data || [];
 }
+/* Every postcard mailed (or refused) since `sinceIso`, with whose it was
+   and which card of the series: for the numbers on the Postcards tab. */
+async function mailSendsSince(sinceIso) {
+  if (!state.linked) return [];
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from("mail_sends").select("id, batch_id, customer_id, keys, status, created_at").eq("shop_id", state.shopId).gte("created_at", sinceIso).order("id").range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
 
 /* Customer requests from the portal. Read live; handled by staff. */
 async function listPortalRequests() {
@@ -850,6 +862,7 @@ export const cloud = {
   setSuppressed,
   listMailKeys,
   listMailSends,
+  mailSendsSince,
   uploadPublicImage,
   /* Call a Supabase Edge Function as the signed-in shop user. Used for
      MOTOR, payments and other lookups that must run server-side so the
