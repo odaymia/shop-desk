@@ -9,6 +9,7 @@ import { ConcernBuilder } from "./ConcernBuilder.jsx";
 import { QR, portalUrl } from "./QR.jsx";
 import { matchExistingCustomer, customerToForm } from "../lib/checkin.js";
 import { AddressField } from "./AddressField.jsx";
+import { AddressCheck } from "./AddressCheck.jsx";
 import defaultLogo from "../assets/genie-logo.png";
 
 /* Electronic signatures. A signing view shows the whole estimate or
@@ -630,6 +631,7 @@ function CheckInForm({ shop, cfg, flash, initial, lockToId, verify, linkVehicleI
             <input value={d.zip} onChange={set("zip")} inputMode="numeric" autoComplete="postal-code" />
           </label>
         </div>
+        <AddressCheck value={{ street: d.street, city: d.city, state: d.state, zip: d.zip }} onUse={(a) => setD((x) => ({ ...x, ...a }))} />
         {err && <p className="fldErr">{err}</p>}
         <div className="signBtns">
           <button className="btn primary lg" onClick={save} disabled={busy}>

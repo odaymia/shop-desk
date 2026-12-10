@@ -7,6 +7,7 @@ import { hasOemData, loadOemData, oemMakesFor, oemIsPartial, oemCoversYear, oemM
 import { customerName, vehicleName, activeList, searchText } from "./useShop.js";
 import { realNameError } from "../lib/names.js";
 import { AddressField } from "./AddressField.jsx";
+import { AddressCheck } from "./AddressCheck.jsx";
 import { normalizeTireSize } from "../lib/tires.js";
 import { motorYmme } from "../lib/motor.js";
 
@@ -159,6 +160,7 @@ export function CustomerForm({ initial, onSave, onClose, cfg }) {
           <Text value={d.zip} onChange={set("zip")} inputMode="numeric" />
         </Field>
       </div>
+      <AddressCheck value={{ street: d.street, city: d.city, state: d.state, zip: d.zip }} onUse={(a) => setD((x) => ({ ...x, ...a }))} />
       <Field label="Notes (shown on the ticket, not on the invoice)">
         <textarea className="ta" value={d.notes} onChange={(e) => set("notes")(e.target.value)} />
       </Field>

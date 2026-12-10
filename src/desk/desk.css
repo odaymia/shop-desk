@@ -379,6 +379,11 @@ table.lines .laborCell input.details { font-size:12px; min-height:28px; padding:
 /* address autocomplete dropdown (used on the check-in pad and the customer form) */
 .addrAc { position:relative; }
 .addrAc > input { width:100%; }
+/* what USPS says about the address above */
+.addrCheck { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:-4px 0 12px; font-size:14px; min-height:20px; }
+.addrCheck.good { color:#1f8a4c; }
+.addrCheck.warn { color:#92400e; }
+.addrCheck.bad { color:#b42318; }
 .addrList { position:absolute; z-index:50; left:0; right:0; top:calc(100% + 4px); margin:0; padding:6px; list-style:none;
   background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 32px rgba(15,23,42,.18); max-height:280px; overflow:auto; text-align:left; }
 .addrList li { padding:11px 12px; border-radius:8px; cursor:pointer; font-size:16px; line-height:1.3; }
