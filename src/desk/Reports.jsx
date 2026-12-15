@@ -6,6 +6,7 @@ import { salesByItem, reorderPlan } from "../lib/inventoryReports.js";
 import { commissionByEmployee, commissionForOrder, orderPayout } from "../lib/commission.js";
 import { searchText } from "./useShop.js";
 import { dayKey, startOfWeek } from "../lib/time.js";
+import { warrantyReport, causeLabel } from "../lib/workWarranty.js";
 
 const presets = (weekStart) => {
   const today = new Date();
@@ -103,6 +104,8 @@ export function Reports({ shop, cfg, employees, nav }) {
     return { rows, grand, paid, tickets };
   }, [r.inv, shop.jobs, cfg.oilPackages, cfg.commission]);
 
+  const warrantyWork = useMemo(() => warrantyReport({ orders: shop.orders, fromTs, toTs }), [shop.orders, fromTs, toTs]);
+
   const coupons = useMemo(() => {
     const by = {};
     for (const { o } of r.inv) {
@@ -141,6 +144,7 @@ export function Reports({ shop, cfg, employees, nav }) {
             ["sales", "Sales summary"],
             ["commission", "Commissions"],
             ["coupons", "Coupons"],
+            ["warranty", "Warranty work"],
             ["items", "Sales by item"],
             ["reorder", "Reorder planner"],
           ].map(([k, label]) => (
@@ -172,6 +176,7 @@ export function Reports({ shop, cfg, employees, nav }) {
       <div className="deskBody">
         {view === "commission" && <CommissionReport data={commission} shop={shop} cfg={cfg} techName={techName} nav={nav} />}
         {view === "coupons" && <CouponsReport data={coupons} />}
+        {view === "warranty" && <WarrantyReport data={warrantyWork} shop={shop} techName={techName} nav={nav} />}
         {view === "items" && <ItemsReport rows={itemRows} q={itemQ} setQ={setItemQ} cats={cats} cat={cat} setCat={setCat} />}
         {view === "reorder" && <ReorderReport rows={reorderRows} q={itemQ} setQ={setItemQ} cats={cats} cat={cat} setCat={setCat} coverDays={coverDays} setCoverDays={setCoverDays} leadDays={leadDays} setLeadDays={setLeadDays} from={from} to={to} />}
         {view === "sales" && (
@@ -341,6 +346,113 @@ export function Reports({ shop, cfg, employees, nav }) {
         </>
         )}
       </div>
+    </>
+  );
+}
+
+/* Warranty work: jobs redone free in the range, what they gave away and
+   cost in parts, why, and whose work came back. */
+function WarrantyReport({ data, shop, techName, nav }) {
+  const causes = Object.entries(data.byCause).sort((a, b) => b[1].count - a[1].count);
+  const techs = Object.entries(data.byTech).sort((a, b) => b[1].count - a[1].count);
+  return (
+    <>
+      <div className="statRow">
+        <div className="stat">
+          <span>Warranty jobs</span>
+          <strong>{data.count}</strong>
+        </div>
+        <div className="stat">
+          <span>Given at no charge</span>
+          <strong>
+            <Money v={data.value} />
+          </strong>
+        </div>
+        <div className="stat">
+          <span>Parts cost to you</span>
+          <strong>
+            <Money v={data.cost} />
+          </strong>
+        </div>
+        <div className="stat">
+          <span>Labor hours redone</span>
+          <strong>{data.hours}</strong>
+        </div>
+      </div>
+      {data.count > 0 && (
+        <div className="card" style={{ padding: "12px 16px" }}>
+          <div>
+            <b>Why:</b>{" "}
+            {causes.map(([k, v]) => `${causeLabel(k)}: ${v.count}`).join(" · ")}
+          </div>
+          <div style={{ marginTop: 6 }}>
+            <b>Whose work came back:</b>{" "}
+            {techs.map(([k, v]) => `${techName(k)}: ${v.count}`).join(" · ")}
+          </div>
+        </div>
+      )}
+      <div className="card">
+        <div className="cardHead">
+          <h3>Work redone under warranty in this range</h3>
+        </div>
+        <table className="dk">
+          <thead>
+            <tr>
+              <th>Invoice</th>
+              <th>Customer and car</th>
+              <th>What was redone</th>
+              <th>First done</th>
+              <th>Why</th>
+              <th className="r">Regular price</th>
+              <th className="r">Parts cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="emptyNote">
+                  No warranty work posted in this range. Add it from a ticket with the Warranty job button.
+                </td>
+              </tr>
+            )}
+            {data.rows.map((r) => (
+              <tr key={r.orderId} onClick={() => nav.openOrder(r.orderId)} style={{ cursor: "pointer" }}>
+                <td>
+                  <strong>#{r.number}</strong>
+                  <span className="sub">{fmtDate(r.at)}</span>
+                </td>
+                <td>
+                  {customerName(shop.customers[r.customerId]) || "—"}
+                  <span className="sub">{vehicleName(shop.vehicles[r.vehicleId]) || ""}</span>
+                </td>
+                <td>
+                  {r.what.slice(0, 3).join(", ")}
+                  {r.what.length > 3 ? ` and ${r.what.length - 3} more` : ""}
+                  {r.reason && <span className="sub">Customer reports: {r.reason}</span>}
+                </td>
+                <td>
+                  {r.from.map((f) => `#${f.number}`).join(", ")}
+                  <span className="sub">
+                    {r.daysAfter != null ? `${r.daysAfter} days before` : ""}
+                    {r.techIds.length ? ` · ${r.techIds.map(techName).join(", ")}` : ""}
+                  </span>
+                </td>
+                <td>{causeLabel(r.cause)}</td>
+                <td className="r num">
+                  <Money v={r.value} />
+                </td>
+                <td className="r num">
+                  <Money v={r.cost} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="legalNote">
+        Regular price is what the customer paid for that work the first time. Parts cost is what the replacement parts and sublet work cost you; the labor is shown as hours because the
+        tech's time isn't priced here. A warranty ticket only counts once it is posted.
+      </p>
     </>
   );
 }

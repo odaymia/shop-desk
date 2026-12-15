@@ -3,6 +3,7 @@ import { DEPTS } from "../lib/departments.js";
 import { PROGRAM_LIST, ownedPrograms, editionOf } from "../lib/edition.js";
 import { tireAddOns } from "../lib/tireQuote.js";
 import { warrantyTerms } from "../lib/warranty.js";
+import { workWarrantyTerms } from "../lib/workWarranty.js";
 import { Field, Text, Num, toNum } from "./ui.jsx";
 import { CloudSync } from "../components/CloudSync.jsx";
 import defaultLogo from "../assets/genie-logo.png";
@@ -800,6 +801,20 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
           <Field label="Invoice footer (warranty, thank-you)">
             <textarea className="ta" value={d.invoiceFooter} onChange={(e) => set("invoiceFooter")(e.target.value)} />
           </Field>
+
+          <h3 className="subhead" style={{ marginTop: 28 }}>Repair warranty</h3>
+          <p className="legalNote" style={{ marginTop: 0 }}>
+            How long you stand behind your work. The Warranty job button on a ticket uses this to show whether the earlier work is still covered. It only informs: you can always redo
+            a job free. Leave either one at 0 for no limit. Keep it the same as what your invoice footer above promises; changing it here does not change that wording.
+          </p>
+          <div className="fldRow">
+            <Field label="Covered for (months)">
+              <input inputMode="numeric" value={(d.workWarranty || workWarrantyTerms(d)).months} onChange={(e) => set("workWarranty")({ ...workWarrantyTerms(d), ...(d.workWarranty || {}), months: clean(e.target.value) })} placeholder="12" />
+            </Field>
+            <Field label="Or (miles)">
+              <input inputMode="numeric" value={(d.workWarranty || workWarrantyTerms(d)).miles} onChange={(e) => set("workWarranty")({ ...workWarrantyTerms(d), ...(d.workWarranty || {}), miles: clean(e.target.value) })} placeholder="12000" />
+            </Field>
+          </div>
 
           <h3 className="subhead" style={{ marginTop: 36 }}>
             Work areas

@@ -1,4 +1,5 @@
 import { Fragment, useEffect } from "react";
+import { warrantyValue } from "../lib/workWarranty.js";
 import { fmtMoney, laborQtyText, lineAmount, orderTotals, statusLabel, conditionLabel, owesBalance, paymentDesc, cashTenderLines } from "../lib/invoice.js";
 import { customerName, vehicleName } from "./useShop.js";
 import { fmtDate, fmtDateTime, fmtTime, fmtPhone } from "./ui.jsx";
@@ -190,6 +191,9 @@ export function PrintTicket({ order: o, shop, cfg, employees, onClose }) {
             </div>
             {(o.lines || []).some((l) => l.packaged && l.kind === "part") && (
               <div style={{ fontSize: 9.5, color: "#666", justifyContent: "flex-start" }}>Tax includes the taxable oil and filter in the oil-change package.</div>
+            )}
+            {warrantyValue(o) > 0 && (
+              <div style={{ fontSize: 9.5, color: "#666", justifyContent: "flex-start" }}>Warranty work on this ticket, done at no charge: {fmtMoney(warrantyValue(o))} of parts and labor.</div>
             )}
             <div className="grand">
               <span>Total</span>

@@ -59,6 +59,7 @@ export const DEFAULT_CFG = {
   reminderMiles: 3000, // oil-change reminder sticker: miles until the next service
   oilSticker: true, // pop the reminder sticker to print when an oil-change ticket is posted
   warranty: { roadHazardMonths: 36, roadHazardBasis: "tread", newTread32: 10, freeWearPct: 25, floorTread32: 2 }, // tire road-hazard terms: time cap, proration basis, new tread, free-wear %, and wear-out depth (Settings → warranties)
+  workWarranty: { months: 12, miles: 12000 }, // how long the shop stands behind its repairs, for the warranty job builder (0 = no limit)
   tireRotationMiles: 5000, // tires: miles between rotations, for the rotation reminder
   tireRotationMonths: 6, // tires: months between rotations, for the rotation reminder
   requireRealName: true, // a customer's name must be actual letters, not placeholder symbols or numbers

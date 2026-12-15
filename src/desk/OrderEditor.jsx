@@ -13,7 +13,7 @@ import { addFinding } from "../lib/findings.js";
 import { suggestedWork } from "../lib/repairs.js";
 import { needsReauth, complianceWarnings } from "../lib/compliance.js";
 import { isFleet, fleetName, fleetDiscountLine } from "../lib/fleet.js";
-import { orderDepts, deptLabel, combinable, mergeTickets, isMaintenanceOnly, authorizationRequired, isQuickLube, lubeMenu } from "../lib/departments.js";
+import { orderDepts, deptLabel, combinable, mergeTickets, isMaintenanceOnly, authorizationRequired, isQuickLube, lubeMenu, startStatus } from "../lib/departments.js";
 import { makeRevision, withRevision, revisionCount } from "../lib/revisions.js";
 import { hasOilChange } from "../lib/sticker.js";
 import { Sticker } from "./Sticker.jsx";
@@ -65,6 +65,8 @@ import { composeConcern } from "../lib/symptoms.js";
 import { OrderSign } from "./Signing.jsx";
 import { TireQuote } from "./TireQuote.jsx";
 import { RotationBuilder } from "./RotationBuilder.jsx";
+import { WarrantyBuilder } from "./WarrantyBuilder.jsx";
+import { isWarrantyLine, warrantyValue } from "../lib/workWarranty.js";
 import { MotorLink } from "./MotorLink.jsx";
 import { PortalQR } from "./QR.jsx";
 import { tireName } from "../lib/tires.js";
@@ -872,6 +874,11 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
               Add coupon
             </button>
           )}
+          {o.status === STATUS.invoiced && (o.vehicleId || o.customerId) && (
+            <button className="btn" onClick={() => setPick("warrantyFrom")} title="The customer is back about this work: start a new ticket that redoes it at no charge">
+              Warranty job
+            </button>
+          )}
           {o.status === STATUS.invoiced && (
             <button className="btn ghost" onClick={() => setPick("confirmReopen")} title="Reopen this invoice to a repair order to fix it, then post again">
               Back to repair order
@@ -1090,6 +1097,11 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
                 {!quick && cfg.tireQuote !== false && (
                   <button className="btn tiny" onClick={() => setPick("rotation")} title="Add a tire rotation and see rotation history, next-due, and road-hazard compliance">
                     🔄 Rotation
+                  </button>
+                )}
+                {(!quick || fullView) && (
+                  <button className="btn tiny" onClick={() => setPick("warranty")} title="Redo earlier work free under warranty: pick the invoice and what is being redone">
+                    🛡 Warranty job
                   </button>
                 )}
               </div>
@@ -1349,6 +1361,12 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
                 </span>
                 <Money v={t.tax} />
               </div>
+              {warrantyValue(o) > 0 && (
+                <div className="muted" title="What the customer paid for this work the first time. It is not charged again.">
+                  <span>Warranty work, no charge</span>
+                  <Money v={warrantyValue(o)} />
+                </div>
+              )}
               <div className="grand">
                 <span>Total</span>
                 <Money v={t.total} />
@@ -1677,6 +1695,40 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
           }}
         />
       )}
+      {pick === "warranty" && (
+        <WarrantyBuilder
+          shop={shop}
+          cfg={cfg}
+          order={o}
+          onClose={() => setPick(null)}
+          onAdd={(lines, { reason, miles }) => {
+            update((d) => ({
+              ...d,
+              lines: [...d.lines, ...lines],
+              concern: d.concern || reason || "",
+              mileageIn: miles && !toNum(d.mileageIn) && !toNum(d.mileageOut) ? miles : d.mileageIn,
+            }));
+            setPick(null);
+            flash("Warranty work added at no charge");
+          }}
+        />
+      )}
+      {pick === "warrantyFrom" && (
+        <WarrantyBuilder
+          shop={shop}
+          cfg={cfg}
+          from={o}
+          onClose={() => setPick(null)}
+          onAdd={async (lines, { reason, miles, from }) => {
+            setPick(null);
+            /* a new ticket for the return visit; the posted invoice is left as it is */
+            const made = await shop.createOrder({ customerId: from.customerId || null, vehicleId: from.vehicleId || null, dept: from.dept || null, status: startStatus(from.dept, cfg), lines });
+            if (reason || miles) await shop.saveOrder({ ...made, concern: reason || "", mileageIn: miles || "" });
+            nav.openOrder(made.id);
+            flash(`Warranty ticket #${made.number} started`);
+          }}
+        />
+      )}
       {pick === "rotation" && (
         <RotationBuilder
           shop={shop}
@@ -1994,6 +2046,7 @@ function LineRow({ l, prev, rules, techs, locked, set, remove, removeJob }) {
         <td>
           <span className="kindTag">{tag}</span>
           {l.unit ? <span className="kindTag"> / {l.unit}</span> : null}
+          {isWarrantyLine(l) ? <span className="kindTag warr" title={`Redone free from invoice #${l.warrantyOf.number}`}>Warranty</span> : null}
         </td>
         {l.kind === "note" ? (
           <td colSpan={6}>

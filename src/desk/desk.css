@@ -964,3 +964,16 @@ table.countPrint tfoot td { font-weight:700; border-top:2px solid #333; }
 .apptNote { margin-top:14px; padding:10px 12px; background:var(--panel); border:1px solid var(--line);
   border-left:3px solid var(--amber); border-radius:8px; line-height:1.5; white-space:pre-wrap; }
 .apptNoteLabel { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin-bottom:4px; }
+
+/* warranty job builder: the earlier invoices, one opened to its lines */
+.warrList { display:flex; flex-direction:column; gap:6px; margin-top:12px; max-height:52vh; overflow:auto; }
+.warrInv { border:1px solid var(--line); border-radius:10px; background:var(--card, #fff); }
+.warrInv.on { border-color:var(--accent, #1d4ed8); }
+.warrHead { display:flex; gap:12px; align-items:center; width:100%; padding:10px 12px; background:none; border:0; text-align:left; font:inherit; color:inherit; cursor:pointer; }
+.warrHead .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.warrBody { padding:0 12px 12px; }
+.warrBody table.dk td { padding:6px 8px; }
+.warrBody .sub { display:block; font-size:12px; }
+.warrJob td { background:rgba(0,0,0,.03); }
+.warrJob label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+table.lines .kindTag.warr { display:block; color:#15803d; font-weight:700; }
