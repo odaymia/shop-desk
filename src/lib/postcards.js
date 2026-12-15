@@ -45,6 +45,7 @@ export const DEFAULT_MAIL = {
   photo: "", // an Unsplash photo id from PHOTO_LIBRARY, or an https:// address of the shop's own photo
   aheadDays: 12, // card 1: sticker dates up to this many days out
   costPerCard: 0.85, // for the estimate the owner sees before mailing
+  verify: true, // check each address with Lob before mailing, and hold back the ones USPS can't deliver to
   steps: DEFAULT_STEPS,
 };
 export function mailOf(cfg) {

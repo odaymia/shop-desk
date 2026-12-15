@@ -4,6 +4,7 @@ import { Field, Text, Modal, fmtDate } from "./ui.jsx";
 import { duePostcards, renderPostcard, mailOf, DEFAULT_STEPS, STEP_LABELS, PHOTO_LIBRARY, photoOf, OIL_TYPES, couponIdsFor } from "../lib/postcards.js";
 import { cardPhotoUrl } from "../lib/postcards.js";
 import { postcardResults } from "../lib/mailStats.js";
+import { checkFor, toCheck, verdict, applyChecks, checkSummary, readCheck } from "../lib/mailCheck.js";
 import { pct } from "../lib/emailStats.js";
 import { fmtMoney } from "../lib/invoice.js";
 import { couponText } from "../lib/website.js";
@@ -260,6 +261,7 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
   const [status, setStatus] = useState(null);
   const [err, setErr] = useState("");
   const [skip, setSkip] = useState(new Set());
+  const [force, setForce] = useState(new Set()); // held for an address problem, but ticked to mail anyway
   const [busy, setBusy] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -290,7 +292,52 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
   const cfgNow = { ...cfg, mail: m };
   const batch = useMemo(() => (mailed ? duePostcards({ cfg: cfgNow, customers: shop.customers, vehicles: shop.vehicles, orders: shop.orders, mailed }) : []), [mailed, shop.customers, shop.vehicles, shop.orders, m.aheadDays, m.steps, cfg.reminderMonths]); // eslint-disable-line react-hooks/exhaustive-deps
   const skipKey = (b) => `${b.customerId}|${b.step}`;
-  const chosen = batch.filter((b) => !skip.has(skipKey(b)));
+  /* Address checks: each card's address is checked with Lob (who asks the
+     Postal Service's records) before it is paid for. An address that can't
+     be delivered to is held back: unticked, and mailed only if ticked. */
+  const verifyOn = m.verify !== false;
+  const verdictOf = (b, fresh) => {
+    if (!verifyOn) return { state: "none", text: "" };
+    return verdict((fresh && fresh.get(b.customerId)) || checkFor(shop.customers[b.customerId], b.to));
+  };
+  const isHeld = (b, fresh) => verdictOf(b, fresh).state === "hold";
+  const picked = (b, fresh) => (isHeld(b, fresh) ? force.has(skipKey(b)) : !skip.has(skipKey(b)));
+  const chosen = batch.filter((b) => picked(b));
+  const heldCount = batch.filter((b) => isHeld(b) && !force.has(skipKey(b))).length;
+  const unchecked = verifyOn ? toCheck(batch, shop.customers).length : 0;
+  /* → Map of customerId → the new check, so the caller can act on the
+     answers at once, before the saved customers come back around */
+  const runCheck = async (cards) => {
+    const asked = toCheck(cards, shop.customers);
+    const fresh = new Map();
+    if (!asked.length) return { fresh, sum: { asked: 0, good: 0, held: 0, failed: 0 } };
+    const items = [];
+    for (let i = 0; i < asked.length; i += 60) {
+      const out = await cloud.invoke("mail", { action: "verify", addresses: asked.slice(i, i + 60).map((a) => ({ id: a.id, to: a.to })) });
+      items.push(...((out && out.results) || []));
+    }
+    const now = Date.now();
+    const byId = new Map(items.map((it) => [String(it.id), it]));
+    for (const a of asked) {
+      const rec = readCheck(byId.get(a.id), now);
+      if (rec) for (const cid of a.customerIds) fresh.set(cid, rec);
+    }
+    const save = applyChecks(shop.customers, asked, items, now);
+    if (save.length) await shop.saveCustomersBulk(save);
+    return { fresh, sum: checkSummary(asked, items) };
+  };
+  const sumText = (s) => `${s.asked} address${s.asked === 1 ? "" : "es"} checked: ${s.good} good${s.held ? `, ${s.held} held back` : ""}${s.failed ? `, ${s.failed} couldn't be checked` : ""}`;
+  const checkNow = async () => {
+    setBusy("check");
+    try {
+      const { sum } = await runCheck(batch);
+      flash(sumText(sum), sum.held ? "out" : "in");
+    } catch (e) {
+      flash(`Couldn't check the addresses: ${await errText(e)}`, "out");
+    } finally {
+      setBusy("");
+    }
+  };
   /* one design per card in the series and per oil type (they differ only in coupons) */
   const design = useMemo(() => {
     const cache = {};
@@ -353,10 +400,24 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
     let mailedN = 0;
     let already = 0;
     const failed = [];
+    let toMail = chosen;
+    let heldNow = 0;
+    if (verifyOn) {
+      /* check what hasn't been checked, then leave out what can't be delivered */
+      try {
+        const { fresh } = await runCheck(chosen);
+        toMail = chosen.filter((b) => picked(b, fresh));
+        heldNow = chosen.length - toMail.length;
+      } catch (e) {
+        flash(`Nothing was mailed: the addresses couldn't be checked (${await errText(e)}). Try again, or turn the address check off in the postcard settings to mail without it.`, "out");
+        setBusy("");
+        return;
+      }
+    }
     try {
       /* each card in the series has its own design, so mail them step by step */
       const groups = new Map();
-      for (const b of chosen) {
+      for (const b of toMail) {
         const oil = oilSet(b);
         const g = `${b.step}|${couponIdsFor(m.steps[b.step], oil).join(",")}`;
         if (!groups.has(g)) groups.set(g, { d: design(b.step, oil), list: [] });
@@ -370,12 +431,13 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
           failed.push(...(out.failed || []));
         }
       }
-      flash(`${mailedN} postcard${mailedN === 1 ? "" : "s"} on the way${already ? ` · ${already} had already been mailed` : ""}${failed.length ? ` · ${failed.length} couldn't be mailed (see below)` : ""}`, failed.length ? "out" : undefined);
+      flash(`${mailedN} postcard${mailedN === 1 ? "" : "s"} on the way${already ? ` · ${already} had already been mailed` : ""}${heldNow ? ` · ${heldNow} held back for an address problem (not charged)` : ""}${failed.length ? ` · ${failed.length} couldn't be mailed (see below)` : ""}`, failed.length || heldNow ? "out" : undefined);
     } catch (e) {
       flash(await errText(e), "out");
     } finally {
       setBusy("");
       setSkip(new Set());
+      setForce(new Set());
       load();
     }
   };
@@ -521,6 +583,10 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
           <Field label="Cost per card (for the estimate)">
             <input type="number" step="0.01" min={0} value={m.costPerCard} onChange={(e) => setM({ ...m, costPerCard: e.target.value })} />
           </Field>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "4px 0 12px" }}>
+            <input type="checkbox" checked={m.verify !== false} onChange={(e) => setM({ ...m, verify: e.target.checked })} />
+            Check each address with Lob before mailing, and hold back the ones USPS can't deliver to
+          </label>
           <button className="btn primary" onClick={saveSettings}>
             Save
           </button>
@@ -533,6 +599,13 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
         2nd and 3rd cards to cars that still haven't been back. Only customers with a full mailing address, and never the
         same card twice. Cards arrive in about 3–5 business days. Untick anyone to skip them this time.
       </p>
+      {verifyOn && (
+        <p className="legalNote" style={{ marginTop: 0 }}>
+          <b>Address check:</b> before a card is mailed, Lob checks its address against the Postal Service's records. An address USPS doesn't deliver to, one missing its apartment number, or one
+          listed as vacant is held back and not charged; fix it on the customer and it is checked again. Each address is checked once and remembered for six months. It can't tell that someone has
+          moved away from a good address, so some cards will still come back.
+        </p>
+      )}
       {!status && <p className="legalNote" style={{ color: "#b42318", marginTop: 0 }}>Proofs and mailing are off: the mail function isn't answering. Check it's deployed in Supabase as "mail".</p>}
       {status && !status.hasTest && <p className="legalNote" style={{ color: "#b42318", marginTop: 0 }}>Proofs are off: add your Lob secret test key as LOB_TEST_KEY in Supabase → Edge Functions → Secrets.</p>}
       {status && !status.from && <p className="legalNote" style={{ color: "#b42318", marginTop: 0 }}>Add your city, state and ZIP in Settings → Website so the cards have a return address.</p>}
@@ -555,6 +628,11 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
         <button className="btn" disabled={!!busy || !status || !status.hasTest} onClick={proof} title="Makes a PDF of the first card with Lob's test key. Nothing is printed or mailed.">
           {busy === "proof" ? "Making proof…" : `Free proof of the ${STEP_LABELS[view]} (PDF)`}
         </button>
+        {verifyOn && (
+          <button className="btn" disabled={!!busy || !unchecked || !status || !status.hasLive} onClick={checkNow} title="Asks Lob whether the Postal Service delivers to each address. Counts against your Lob plan's address checks.">
+            {busy === "check" ? "Checking…" : unchecked ? `Check ${unchecked} address${unchecked === 1 ? "" : "es"}` : "Addresses checked"}
+          </button>
+        )}
         <button className="btn primary" disabled={!!busy || !chosen.length || !status || !status.hasLive} onClick={() => setConfirm(true)}>
           {busy === "send" ? "Mailing…" : `Mail ${chosen.length} postcard${chosen.length === 1 ? "" : "s"} — about ${money(cost)}`}
         </button>
@@ -566,6 +644,7 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
               .join(" · ")}
           </span>
         )}
+        {heldCount > 0 && <span style={{ color: "#b42318" }}>{heldCount} held back for an address problem</span>}
       </div>
       <div className="tableCard">
         <table className="dk">
@@ -594,12 +673,14 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
                 <td>
                   <input
                     type="checkbox"
-                    checked={!skip.has(skipKey(b))}
+                    checked={picked(b)}
+                    title={isHeld(b) ? "Held for an address problem. Tick to mail it anyway." : undefined}
                     onChange={() => {
-                      const n = new Set(skip);
+                      const held = isHeld(b);
+                      const n = new Set(held ? force : skip);
                       if (n.has(skipKey(b))) n.delete(skipKey(b));
                       else n.add(skipKey(b));
-                      setSkip(n);
+                      (held ? setForce : setSkip)(n);
                     }}
                   />
                 </td>
@@ -607,6 +688,11 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
                 <td>{b.to.name}</td>
                 <td className="muted">
                   {b.to.address_line1}, {b.to.address_city} {b.to.address_zip}
+                  {verdictOf(b).state !== "none" && (
+                    <span className="sub" style={{ color: verdictOf(b).state === "hold" ? "#b42318" : "#1f8a4c" }}>
+                      {verdictOf(b).text}
+                    </span>
+                  )}
                 </td>
                 <td>{b.vars.vehicle}</td>
                 <td className="muted">{OIL_NAME[b.oil || ""] || "Not sure"}</td>
@@ -673,6 +759,12 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
             <b>{chosen.length}</b> postcard{chosen.length === 1 ? "" : "s"}, about <b>{money(cost)}</b> with postage. Lob prints
             and mails them within a day or two.
           </p>
+          {verifyOn && unchecked > 0 && (
+            <p className="muted">
+              {unchecked} address{unchecked === 1 ? " hasn't" : "es haven't"} been checked yet. They are checked first, and any USPS can't deliver to are held back and not charged, so fewer cards
+              may go out than the number above.
+            </p>
+          )}
           <p className="muted">Mailed cards can't be called back. Get a free proof first if you haven't.</p>
           <div className="rowBtns">
             <button className="btn primary" onClick={mailThem}>

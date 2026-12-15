@@ -5,6 +5,11 @@
 //   status   are the Lob keys set, cards mailed this month
 //   proof    make one card with Lob's TEST key: nothing is printed or mailed,
 //            and Lob returns a PDF of exactly what would print
+//   verify   { addresses: [{ id, to }] }: ask Lob whether the Postal Service
+//            delivers to each address, before a card is paid for. Needs the
+//            LIVE key (Lob's test key answers with made-up results), and
+//            each address counts against the Lob plan's address checks, so
+//            the desk asks once per address and keeps the answer.
 //   send     mail a batch the owner approved: { front, back, cards: [{ to,
 //            vars, dedupe: [keys], customerId }], batchId }. Each reminder is
 //            reserved first (mail_keys), so none is ever mailed twice.
@@ -81,6 +86,39 @@ Deno.serve(async (req) => {
     start.setUTCHours(0, 0, 0, 0);
     const { count } = await admin.from("mail_sends").select("id", { count: "exact", head: true }).eq("shop_id", shopId).eq("status", "mailed").gte("created_at", start.toISOString());
     return json({ hasTest: !!TEST, hasLive: !!LIVE, from: await fromAddress(shopId), mailedThisMonth: count || 0 });
+  }
+
+  if (action === "verify") {
+    if (!LIVE) return json({ error: "Add LOB_LIVE_KEY to the mail function's secrets: Lob only checks real addresses with the live key." }, 400);
+    const list = ((body.addresses as { id: string; to: Record<string, string> }[]) || []).filter((a) => a && a.id && a.to).slice(0, 100);
+    const results: Record<string, unknown>[] = [];
+    /* Lob's bulk check takes 20 addresses a call and answers in the same order */
+    for (let i = 0; i < list.length; i += 20) {
+      const chunk = list.slice(i, i + 20);
+      const res = await fetch("https://api.lob.com/v1/bulk/us_verifications?case=proper", {
+        method: "POST",
+        headers: { Authorization: `Basic ${btoa(`${LIVE}:`)}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ addresses: chunk.map((a) => ({ primary_line: str(a.to.address_line1), city: str(a.to.address_city), state: str(a.to.address_state), zip_code: str(a.to.address_zip).slice(0, 5) })) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { addresses?: Record<string, unknown>[]; error?: { message?: string } };
+      const got = Array.isArray(data.addresses) ? data.addresses : [];
+      if (!res.ok || got.length !== chunk.length) {
+        const why = str(data.error?.message) || `Lob ${res.status}`;
+        /* nothing was checked at all: say so, so the desk doesn't mail blind */
+        if (!results.length && i === 0) return json({ error: `Lob couldn't check the addresses: ${why}` }, 400);
+        for (const a of chunk) results.push({ id: a.id, ok: false, error: why });
+        continue;
+      }
+      chunk.forEach((a, k) => {
+        const v = got[k] || {};
+        const e = v.error as { message?: string } | undefined;
+        if (e || !v.deliverability) return results.push({ id: a.id, ok: false, error: str(e?.message) || "No answer" });
+        const an = (v.deliverability_analysis as Record<string, unknown>) || {};
+        const comp = (v.components as Record<string, unknown>) || {};
+        results.push({ id: a.id, ok: true, deliverability: str(v.deliverability), vacant: str(an.dpv_vacant) === "Y", line1: str(v.primary_line), line2: str(v.secondary_line), lastLine: str(v.last_line), zip4: str(comp.zip_code_plus_4) });
+      });
+    }
+    return json({ ok: true, results });
   }
 
   const front = str(body.front);
