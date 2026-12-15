@@ -29,6 +29,33 @@ const PREVIEW = typeof window !== "undefined" ? readPreview() : null;
    signed-in email. */
 
 const supabase = SUPABASE_URL && SUPABASE_ANON_KEY ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+/* The button in a sign-in email opens this page carrying a one-time token
+   (?token_hash=…&type=…). The page redeems it when the person taps the
+   button here, not on load: mail systems open links by themselves to scan
+   them, and that would use the link up before the person got to it. */
+const LINK_TYPES = ["signup", "magiclink", "recovery", "invite", "email_change", "email"];
+function readEmailLink() {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const token_hash = q.get("token_hash") || "";
+    const type = q.get("type") || "";
+    return token_hash && LINK_TYPES.includes(type) ? { token_hash, type } : null;
+  } catch {
+    return null;
+  }
+}
+/* take the token out of the address bar, so it isn't kept in history or sent back as the return address */
+function clearEmailLink() {
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.delete("token_hash");
+    u.searchParams.delete("type");
+    window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+  } catch {
+    /* leave the address as it is */
+  }
+}
 const fmtDate = (ts) => (ts ? new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "");
 const fmtMiles = (n) => (n ? `${Number(n).toLocaleString()} mi` : "");
 
@@ -38,6 +65,7 @@ export default function Portal() {
   const [shops, setShops] = useState({});
   const [err, setErr] = useState("");
   const [recovery, setRecovery] = useState(false);
+  const [emailLink, setEmailLink] = useState(readEmailLink);
 
   useEffect(() => {
     if (!supabase) return;
@@ -84,6 +112,16 @@ export default function Portal() {
     );
   if (!supabase) return <div className="root pt">This portal isn't connected to a shop yet.</div>;
   if (user === undefined) return <div className="root pt" />;
+  if (emailLink)
+    return (
+      <FinishSignIn
+        link={emailLink}
+        onDone={() => {
+          clearEmailLink();
+          setEmailLink(null);
+        }}
+      />
+    );
   if (!user) return <Login onErr={setErr} err={err} />;
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
 
@@ -108,6 +146,51 @@ export default function Portal() {
             Sign out
           </button>
         </p>
+      </div>
+    </div>
+  );
+}
+
+/* Landed from the button in a sign-in email: one tap finishes it. */
+function FinishSignIn({ link, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const words = {
+    signup: ["Confirm your email", "One tap and your account is ready.", "Confirm and open My Garage"],
+    invite: ["You're invited", "One tap to accept and set up your account.", "Accept and open My Garage"],
+    recovery: ["Reset your password", "One tap, then choose a new password.", "Continue"],
+    email_change: ["Confirm your email change", "One tap to confirm the change.", "Confirm the change"],
+  }[link.type] || ["Welcome back", "One tap to sign in.", "Open My Garage"];
+  const go = async () => {
+    setBusy(true);
+    const { error } = await supabase.auth.verifyOtp({ token_hash: link.token_hash, type: link.type });
+    setBusy(false);
+    if (error) setFailed(true);
+    else onDone();
+  };
+  return (
+    <div className="root">
+      <div className="pt ptLogin">
+        <div className="ptCard">
+          <img src={defaultLogo} alt="" className="ptLoginLogo" />
+          {failed ? (
+            <>
+              <h2>That link has expired</h2>
+              <p className="ptSub">Each emailed link works once and only for a short time. Ask for a fresh one and use the newest email.</p>
+              <button className="btn primary lg full" style={{ marginTop: 16 }} onClick={onDone}>
+                Back to sign in
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>{words[0]}</h2>
+              <p className="ptSub">{words[1]}</p>
+              <button className="btn primary lg full" style={{ marginTop: 16 }} disabled={busy} onClick={go} autoFocus>
+                {busy ? "Working…" : words[2]}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -169,7 +252,7 @@ function Login({ err, onErr }) {
           <p className="ptSub">Your vehicles, what's due, your service history, and prices.</p>
           {sent ? (
             <p style={{ marginTop: 16 }}>
-              {sent === "confirm" && "Check your email to confirm your account, then come back and sign in."}
+              {sent === "confirm" && "Check your email and tap the button in it to confirm your account. It opens My Garage, signed in."}
               {sent === "link" && "Check your email for a sign-in link. It works on this device or your phone."}
               {sent === "reset" && "Check your email for a link to set a new password."}
             </p>
@@ -228,7 +311,8 @@ function friendly(msg) {
   if (/invalid login credentials/i.test(m)) return "That email and password don't match. Try Forgot password if you're not sure.";
   if (/already registered/i.test(m)) return "There's already an account for that email. Sign in, or use Forgot password.";
   if (/email not confirmed/i.test(m)) return "Confirm your email first — check your inbox for the confirmation link.";
-  if (/rate limit/i.test(m)) return "Too many tries in a row. Give it a minute and try again.";
+  if (/rate limit|only request this after/i.test(m)) return "Too many tries in a row. Give it a minute and try again.";
+  if (/error sending|hook|could not be sent/i.test(m)) return "We couldn't send the email just now. Try again in a minute, or call the shop.";
   return m;
 }
 
