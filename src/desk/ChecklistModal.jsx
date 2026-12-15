@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Modal } from "./ui.jsx";
 import { startChecklist, optionsOf, cycle, withDepthDefault, displayValue, parsePressure, formatPressure, applyEquipment, fitChecklistToCar, DEFAULT_CHECKLIST } from "../lib/checklist.js";
 import { motorVehicleFor, motorFluids, motorMaintenance } from "../lib/motor.js";
+import { bayNote } from "../lib/bayChecklist.js";
 
 /* The service checklist, driven from the keyboard: Enter takes the
    answer and moves on, Space (or the arrows) picks a different one,
@@ -218,6 +219,11 @@ export function ChecklistCard({ order, locked, onOpen }) {
           </button>
         )}
       </div>
+      {items && bayNote(order.checklist) && (
+        <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+          {bayNote(order.checklist)}
+        </p>
+      )}
       {items ? (
         <div className="ckGrid">
           {items.map((it) => (

@@ -38,6 +38,7 @@ export const DEFAULT_CFG = {
   serviceMenu: DEFAULT_SERVICE_MENU, // the buttons on a ticket: oil change, then a button per canned job category
   checklist: DEFAULT_CHECKLIST, // the service checklist run on every oil change; edited in Settings
   checklistOnOil: true, // open the checklist as soon as an oil change goes on a ticket
+  bayChecklist: false, // techs fill the checklist by touch on the bay screen; the ticket takes it from there
   inspection: DEFAULT_INSPECTION, // the digital vehicle inspection (DVI) template; edited in Settings
   serviceIntervals: DEFAULT_SERVICE_INTERVALS, // maintenance-interval table for the Service Review; edited in Settings
   serviceReviewOnOil: true, // pop the Service Review ("what's due") when an oil change is added to a ticket

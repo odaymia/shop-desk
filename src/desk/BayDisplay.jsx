@@ -6,6 +6,7 @@ import { vehicleName } from "./useShop.js";
 import { fmtDate } from "./ui.jsx";
 import defaultLogo from "../assets/genie-logo.png";
 import { useAwake } from "./kiosk.js";
+import { BayChecklist, useBayChecklist, pruneBayChecklists } from "./BayChecklist.jsx";
 
 /* The shop-floor bay screen. A tablet by the bays runs this and shows — in
    big letters — the work on whatever car the front desk sent. One screen can
@@ -54,6 +55,9 @@ export function BayDisplay({ shop, cfg, locked, onLock }) {
   const [reqIds, setReqIds] = useState({}); // bayId -> orderId on that bay
 
   const watchKey = chosen.join(",");
+  useEffect(() => {
+    if (cfg.bayChecklist) pruneBayChecklists();
+  }, [cfg.bayChecklist]);
 
   useEffect(() => {
     const ids = watchKey ? watchKey.split(",") : [];
@@ -161,7 +165,7 @@ export function BayDisplay({ shop, cfg, locked, onLock }) {
       {multi ? (
         <div className="bayGrid">
           {chosenBays.map((b) => (
-            <BayPanel key={b.id} bay={b} shop={shop} order={orderFor(b)} compact />
+            <BayPanel key={b.id} bay={b} shop={shop} order={orderFor(b)} cfg={cfg} compact />
           ))}
         </div>
       ) : (
@@ -180,6 +184,22 @@ function BayPanel({ bay, shop, order, compact, cfg }) {
   }, [shop.orders, vehicleId]);
   const card = order ? bayCard(order, { parts: shop.parts, priorOrders }) : null;
   const veh = order ? shop.vehicles[order.vehicleId] : null;
+  /* the service checklist, when the shop has techs fill it at the bay: one
+     bay on its own screen can fill it; a wall of bays only shows how far
+     along each one is */
+  const check = useBayChecklist({ order, vehicle: veh, shop, cfg: cfg || {}, bayId: bay.id, on: !!(cfg && cfg.bayChecklist) && !!order });
+  const [filling, setFilling] = useState(false);
+  const orderId = order ? order.id : null;
+  useEffect(() => setFilling(false), [orderId]);
+  const vehTitle = `${veh ? vehicleName(veh) : "Vehicle"}${veh && veh.plate ? ` · ${veh.plate}` : ""}`;
+  const checkDone = check.progress.total > 0 && check.progress.done === check.progress.total;
+
+  if (order && card && check.view && filling && !compact)
+    return (
+      <div className="bayPanel">
+        <BayChecklist check={check} title={vehTitle} onBack={() => setFilling(false)} />
+      </div>
+    );
 
   return (
     <div className={`bayPanel ${compact ? "compact" : ""}`}>
@@ -191,10 +211,16 @@ function BayPanel({ bay, shop, order, compact, cfg }) {
         </div>
       ) : (
         <div className="bayCar">
-          <div className="bayVeh">
-            {veh ? vehicleName(veh) : "Vehicle"}
-            {veh && veh.plate ? ` · ${veh.plate}` : ""}
-          </div>
+          <div className="bayVeh">{vehTitle}</div>
+          {check.view &&
+            (compact ? (
+              <div className={`bayCheckLine ${checkDone ? "done" : ""}`}>{checkDone ? "✓ Checklist done" : `Checklist · ${check.progress.done} of ${check.progress.total}`}</div>
+            ) : (
+              <button className={`bayCheckOpen ${checkDone ? "done" : ""}`} onClick={() => setFilling(true)}>
+                <span>{checkDone ? "✓ Checklist done" : "Checklist"}</span>
+                <b>{checkDone ? "Tap to look it over" : `${check.progress.done} of ${check.progress.total} checked · tap to fill it in`}</b>
+              </button>
+            ))}
           {card.mileage != null && (
             <div className="bayMiles">
               <span>Mileage today</span>

@@ -59,7 +59,8 @@ import { hasOemData, loadOemData, oemView, oemOilSpec, qtText } from "../lib/oem
 import { OemSpecsCard } from "./OemSpecs.jsx";
 import { MotorReference } from "./MotorReference.jsx";
 import { cloud, sGet, sSet, sList } from "../storage/index.js";
-import { CART_PREFIX, SIGNREQ_KEY, INFOREQ_KEY, INTAKEREQ_KEY, SYMPTOMREQ_KEY, symptomResultKey, bayReqKey } from "../lib/keys.js";
+import { CART_PREFIX, SIGNREQ_KEY, INFOREQ_KEY, INTAKEREQ_KEY, SYMPTOMREQ_KEY, symptomResultKey, bayReqKey, bayCheckKey } from "../lib/keys.js";
+import { adoptBayChecklist } from "../lib/bayChecklist.js";
 import { composeConcern } from "../lib/symptoms.js";
 import { OrderSign } from "./Signing.jsx";
 import { TireQuote } from "./TireQuote.jsx";
@@ -250,6 +251,30 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
       if (e.type === "data" && (e.keys || []).some((k) => k === key)) applySymptomResult(key);
     });
   }, [applySymptomResult, orderId]);
+
+  /* The tech fills the service checklist on the bay screen, which keeps its
+     own record so it never saves over the ticket being written here. Take
+     that record onto the ticket whenever it is newer than the checklist the
+     ticket has. A posted invoice is never touched. */
+  const applyBayCheck = useCallback(async () => {
+    const r = await sGet(bayCheckKey(orderId), null);
+    const cur = draftRef.current;
+    if (!r || !cur || cur.status === STATUS.invoiced || cur.status === STATUS.void || cur.status === STATUS.deleted) return;
+    const next = adoptBayChecklist(cur, r, cfg.checklist, shop.parts);
+    if (!next) return;
+    update((d) => ({
+      ...d,
+      checklist: next,
+      history: d.checklist ? d.history : [...(d.history || []), { at: next.at, what: "service checklist started at the bay" }],
+    }));
+  }, [orderId, cfg.checklist, shop.parts, update]);
+  useEffect(() => {
+    const key = bayCheckKey(orderId);
+    applyBayCheck();
+    return cloud.subscribe((e) => {
+      if (e.type === "data" && (e.keys || []).some((k) => k === key)) applyBayCheck();
+    });
+  }, [applyBayCheck, orderId]);
 
   const openCatalog = async (key, url) => {
     await flushNow();
@@ -490,6 +515,7 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
 
   /* ---------- status ---------- */
   const moveTo = async (to) => {
+    if (to === STATUS.invoiced) await applyBayCheck(); // the bay's last taps go on before it is posted
     const latest = await flushNow();
     /* an oil change can't be posted until the crew is recorded — set it on
        the reminder-sticker screen or in Details */
@@ -505,6 +531,8 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
        never blocks; the writer can fix or knowingly proceed */
     if (to === STATUS.invoiced) {
       const warns = complianceWarnings(latest, cfg, orderTotals(latest, cfg, customer).total, shop.parts);
+      const bayCk = latest.checklist && latest.checklist.bay;
+      if (bayCk && bayCk.total && bayCk.done < bayCk.total) warns.push(`The checklist at the bay isn't finished: ${bayCk.done} of ${bayCk.total} checked.`);
       if (warns.length && !window.confirm(`Before posting, note:\n\n• ${warns.join("\n• ")}\n\nPost the invoice anyway?`)) return;
     }
     try {
@@ -517,7 +545,13 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
       const reopening = latest.status === STATUS.invoiced && to === STATUS.open;
       const oilOnTicket = hasOilChange(saved);
       const needsChecklist =
-        !reopening && oilOnTicket && !saved.checklist && cfg.checklistOnOil !== false && (to === STATUS.open || to === STATUS.invoiced);
+        !reopening &&
+        oilOnTicket &&
+        !saved.checklist &&
+        cfg.checklistOnOil !== false &&
+        /* when techs fill it at the bay, don't pop it at the desk as the
+           work starts; still ask at posting if nobody has touched it */
+        (to === STATUS.invoiced || (to === STATUS.open && !cfg.bayChecklist));
       /* the reminder sticker pops on both a repair order and a post */
       const stickerNow = !reopening && (to === STATUS.open || to === STATUS.invoiced) && oilOnTicket && cfg.oilSticker !== false && !oilStickerShown.current;
       if (needsChecklist) {
@@ -1660,7 +1694,7 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
             addLines(lines.map((l) => (l.kind === "labor" ? { ...l, techId: o.topTechId || o.techId || null } : l)));
             /* an oil change is the moment to review what else is due — pop the
                service review, then fall through to the walk-around checklist */
-            checklistAfterReview.current = (o.status === STATUS.open || o.status === STATUS.estimate) && !o.checklist && cfg.checklistOnOil !== false;
+            checklistAfterReview.current = (o.status === STATUS.open || o.status === STATUS.estimate) && !o.checklist && cfg.checklistOnOil !== false && !cfg.bayChecklist;
             /* after the walk-around checklist, go straight to the reminder-
                sticker screen to record the mileage, the crew, and print */
             stickerAfterChecklist.current = checklistAfterReview.current && cfg.oilSticker !== false ? { id: o.id } : null;

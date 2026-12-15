@@ -39,3 +39,5 @@ export const SYMPTOMRESULT_PREFIX = "sd:symptomresult:"; // the concern the cust
 export const symptomResultKey = (orderId) => SYMPTOMRESULT_PREFIX + orderId;
 export const BAYREQ_PREFIX = "sd:bayreq:"; // the ticket the front desk sent to a bay's shop-floor display
 export const bayReqKey = (bayId) => BAYREQ_PREFIX + bayId;
+export const BAYCHECK_PREFIX = "sd:baycheck:"; // the service checklist as the tech fills it on a bay screen, taken onto the ticket by the desk
+export const bayCheckKey = (orderId) => BAYCHECK_PREFIX + orderId;

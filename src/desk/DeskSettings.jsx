@@ -732,6 +732,15 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
           <Field label="When an oil-change ticket becomes a repair order">
             {onOff("checklistOnOil", "Open the checklist automatically", "Wait for the Checklist button")}
           </Field>
+          <Field label="Who fills it in">
+            {onOff("bayChecklist", "The techs, by touch on the bay screen", "The front desk, on the ticket")}
+          </Field>
+          {d.bayChecklist && (
+            <p className="legalNote" style={{ marginTop: -6 }}>
+              A screen showing one bay gets a Checklist button for the car on it: the tech taps the answer for each item and it lands on the ticket. The desk can still open and change the
+              checklist; it no longer pops up when work starts, only at posting if nobody has touched it. A screen showing several bays shows how far along each checklist is.
+            </p>
+          )}
           <div className="miniLines">
             {(d.checklist || []).map((it, i) => (
               <div key={it.id || i} className="miniLine" style={{ gridTemplateColumns: "1.3fr 100px 1.7fr 0.9fr 1fr 74px 30px" }}>

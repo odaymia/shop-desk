@@ -230,6 +230,43 @@ textarea.ta:focus { outline:2px solid var(--signal); outline-offset:1px; }
 .bayHistTbl .bayHistMiles { white-space:nowrap; width:120px; text-align:right; font-variant-numeric:tabular-nums; padding-right:18px; }
 .bayHistTbl .bayHistCodes { font-weight:800; color:#7dd3fc; letter-spacing:.02em; }
 /* several bays side by side on one screen */
+/* the service checklist on a bay screen: big touch rows, an answer per tap */
+.bayCheckOpen { display:flex; flex-direction:column; align-items:flex-start; gap:4px; width:100%; text-align:left; background:#3b2f0b; border:2px solid #f59e0b; border-radius:14px; padding:16px 22px; color:#fff; cursor:pointer; }
+.bayCheckOpen span { font-size:28px; font-weight:900; }
+.bayCheckOpen b { font-size:18px; font-weight:600; color:#fde68a; }
+.bayCheckOpen.done { background:#0b3b24; border-color:#22c55e; }
+.bayCheckOpen.done b { color:#bbf7d0; }
+.bayCheckLine { font-size:16px; font-weight:800; color:#fde68a; }
+.bayCheckLine.done { color:#86efac; }
+.bayCheck { flex:1; display:flex; flex-direction:column; gap:14px; padding:18px 22px 40px; }
+.bayCheckHead { display:flex; align-items:center; gap:18px; flex-wrap:wrap; position:sticky; top:0; z-index:2; background:#0f172a; padding:6px 0 10px; border-bottom:1px solid #1f2937; }
+.bayCheckTitle { flex:1; min-width:220px; }
+.bayCheckTitle .bayVeh { font-size:24px; }
+.bayCheckCount { font-size:20px; font-weight:800; color:#fde68a; font-variant-numeric:tabular-nums; }
+.bayCheckCount.done { color:#86efac; }
+.bayCheckBack, .bayCheckRest { min-height:56px; padding:0 22px; border-radius:12px; border:2px solid #475569; background:#1e293b; color:#fff; font-size:19px; font-weight:800; cursor:pointer; }
+.bayCheckRest { border-color:#f59e0b; background:#3b2f0b; }
+.bayCheckNote { margin:0; color:#cbd5e1; font-size:16px; }
+.bayCheckRows { display:flex; flex-direction:column; gap:8px; }
+.bayCheckRow { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:12px 14px; border-radius:12px; background:#111c33; border:1px solid #1f2937; border-left:6px solid #475569; }
+.bayCheckRow.checked { border-left-color:#22c55e; }
+.bayCheckLabel { flex:1 1 220px; font-size:21px; font-weight:800; color:#e2e8f0; display:flex; align-items:center; gap:10px; }
+.bayCheckTick { display:inline-flex; width:26px; height:26px; flex:none; align-items:center; justify-content:center; border-radius:50%; border:2px solid #475569; color:#0f172a; font-size:16px; font-weight:900; }
+.bayCheckRow.checked .bayCheckTick { background:#22c55e; border-color:#22c55e; }
+.bayCheckAns { flex:3 1 380px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.bayOpt { min-height:54px; min-width:64px; padding:0 16px; border-radius:10px; border:2px solid #334155; background:#1e293b; color:#e2e8f0; font-size:18px; font-weight:700; cursor:pointer; }
+.bayOpt.num { min-width:54px; padding:0 8px; font-variant-numeric:tabular-nums; }
+.bayOpt.shown { border-color:#94a3b8; border-style:dashed; color:#fff; }
+.bayOpt.on { background:#15803d; border-color:#22c55e; color:#fff; }
+.bayOpt.rec.on { background:#b45309; border-color:#f59e0b; }
+.bayOpt.locked { display:inline-flex; align-items:center; cursor:default; }
+.bayOpt:disabled { opacity:.55; cursor:default; }
+.bayCheckUnit { color:#94a3b8; font-size:16px; }
+.bayPsi { display:inline-flex; align-items:center; gap:8px; margin-right:10px; }
+.bayPsi b { min-width:44px; text-align:center; font-size:26px; font-weight:900; color:#fff; font-variant-numeric:tabular-nums; }
+.bayPsiLabel { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:#93c5fd; }
+.bayCheckInput { flex:1 1 200px; min-height:54px; border-radius:10px; border:2px solid #334155; background:#0b1220; color:#fff; font-size:20px; padding:0 14px; -webkit-user-select:text; user-select:text; }
+.bayCheckFoot { display:flex; flex-wrap:wrap; gap:12px; margin-top:6px; }
 .bayGrid { flex:1; display:grid; gap:16px; padding:16px; align-content:start; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); overflow:auto; }
 .bayPanel.compact { background:#111c33; border:1px solid #1f2937; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; min-height:220px; }
 .bayPanelName { font-size:20px; font-weight:800; letter-spacing:.04em; color:#93c5fd; text-transform:uppercase; margin-bottom:12px; }
