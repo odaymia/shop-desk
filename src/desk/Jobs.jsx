@@ -5,6 +5,7 @@ import { PartPicker } from "./pickers.jsx";
 
 import { jobLines, orderTotals, PART_CONDITIONS } from "../lib/invoice.js";
 import { COMM_ROLES, commToForm, commFromForm } from "../lib/commission.js";
+import { WARRANTY_MODES, cleanJobWarranty } from "../lib/workWarranty.js";
 import { uid } from "../lib/ids.js";
 
 /* Canned jobs: a bundle of parts and labor that drops onto a ticket in one
@@ -236,6 +237,38 @@ function JobForm({ job, shop, cfg, onClose, onSave }) {
             rate below blank — they're computed. (Set price is for fixed jobs; clear the “Priced per” field.)
           </p>
         )}
+        <div className="subhead">Warranty on this job</div>
+        <div className="fldRow">
+          {[
+            ["parts", "Parts"],
+            ["labor", "Labor"],
+          ].map(([side, label]) => {
+            const w = (d.warranty && d.warranty[side]) || { mode: "shop" };
+            const setW = (patch) => setD((x) => ({ ...x, warranty: { ...(x.warranty || {}), [side]: { ...w, ...patch } } }));
+            return (
+              <Field key={side} label={`Warranty on the ${label.toLowerCase()}`}>
+                <select value={w.mode || "shop"} onChange={(e) => setW({ mode: e.target.value })}>
+                  {WARRANTY_MODES.map(([k, text]) => (
+                    <option key={k} value={k}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+                {w.mode === "custom" && (
+                  <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}>
+                    <input inputMode="numeric" value={w.months == null ? "" : w.months} onChange={(e) => setW({ months: clean(e.target.value) })} placeholder="Months" aria-label={`${label} warranty months`} />
+                    <span className="muted">or</span>
+                    <input inputMode="numeric" value={w.miles == null ? "" : w.miles} onChange={(e) => setW({ miles: clean(e.target.value) })} placeholder="Miles" aria-label={`${label} warranty miles`} />
+                  </div>
+                )}
+              </Field>
+            );
+          })}
+        </div>
+        <p className="legalNote" style={{ marginTop: 0 }}>
+          For a job you stand behind longer, or differently, than your standard warranty: lifetime pads with the standard on labor, 24 months on a clutch. It prints under the job's lines on
+          the invoice, and the Warranty job button goes by it when the customer comes back. It applies to tickets written from now on.
+        </p>
         <div className="subhead">Lines</div>
         <div className="miniLines">
           {d.lines.map((l, i) => (
@@ -352,7 +385,7 @@ function JobForm({ job, shop, cfg, onClose, onSave }) {
                 ? { ...l, qty: toNum(l.qty) || 1, price: toNum(l.price) }
                 : { ...l, qty: toNum(l.qty) || 1, price: numOrNull(l.price), cost: numOrNull(l.cost) }
             );
-            onSave({ ...d, name: d.name.trim(), commission: commFromForm(d.commission), packagePrice: numOrNull(d.packagePrice), lines });
+            onSave({ ...d, name: d.name.trim(), commission: commFromForm(d.commission), packagePrice: numOrNull(d.packagePrice), warranty: cleanJobWarranty(d.warranty), lines });
           }}
         >
           Save job

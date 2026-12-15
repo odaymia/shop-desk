@@ -1,12 +1,13 @@
 import { useState, useMemo } from "react";
 import { Money, fmtDate } from "./ui.jsx";
 import { customerName, vehicleName } from "./useShop.js";
-import { orderTotals, laborHours, lineAmount, round2 } from "../lib/invoice.js";
+import { orderTotals, laborHours, lineAmount, round2, fmtMoney } from "../lib/invoice.js";
 import { salesByItem, reorderPlan } from "../lib/inventoryReports.js";
 import { commissionByEmployee, commissionForOrder, orderPayout } from "../lib/commission.js";
 import { searchText } from "./useShop.js";
 import { dayKey, startOfWeek } from "../lib/time.js";
 import { warrantyReport, causeLabel } from "../lib/workWarranty.js";
+import { usePartReturns } from "./partReturns.js";
 
 const presets = (weekStart) => {
   const today = new Date();
@@ -104,7 +105,8 @@ export function Reports({ shop, cfg, employees, nav }) {
     return { rows, grand, paid, tickets };
   }, [r.inv, shop.jobs, cfg.oilPackages, cfg.commission]);
 
-  const warrantyWork = useMemo(() => warrantyReport({ orders: shop.orders, fromTs, toTs }), [shop.orders, fromTs, toTs]);
+  const partReturnRecs = usePartReturns();
+  const warrantyWork = useMemo(() => warrantyReport({ orders: shop.orders, fromTs, toTs, returns: partReturnRecs }), [shop.orders, fromTs, toTs, partReturnRecs]);
 
   const coupons = useMemo(() => {
     const by = {};
@@ -363,7 +365,7 @@ function WarrantyReport({ data, shop, techName, nav }) {
           <strong>{data.count}</strong>
         </div>
         <div className="stat">
-          <span>Given at no charge</span>
+          <span>Covered by warranty</span>
           <strong>
             <Money v={data.value} />
           </strong>
@@ -372,6 +374,12 @@ function WarrantyReport({ data, shop, techName, nav }) {
           <span>Parts cost to you</span>
           <strong>
             <Money v={data.cost} />
+          </strong>
+        </div>
+        <div className="stat">
+          <span>Supplier credits back</span>
+          <strong>
+            <Money v={data.credit} />
           </strong>
         </div>
         <div className="stat">
@@ -403,14 +411,15 @@ function WarrantyReport({ data, shop, techName, nav }) {
               <th>What was redone</th>
               <th>First done</th>
               <th>Why</th>
-              <th className="r">Regular price</th>
+              <th className="r">Covered</th>
+              <th className="r">Customer paid</th>
               <th className="r">Parts cost</th>
             </tr>
           </thead>
           <tbody>
             {data.rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="emptyNote">
+                <td colSpan={8} className="emptyNote">
                   No warranty work posted in this range. Add it from a ticket with the Warranty job button.
                 </td>
               </tr>
@@ -442,7 +451,11 @@ function WarrantyReport({ data, shop, techName, nav }) {
                   <Money v={r.value} />
                 </td>
                 <td className="r num">
+                  <Money v={r.charged} />
+                </td>
+                <td className="r num">
                   <Money v={r.cost} />
+                  {r.credit > 0 && <span className="sub">{fmtMoney(r.credit)} credited back</span>}
                 </td>
               </tr>
             ))}
@@ -450,8 +463,9 @@ function WarrantyReport({ data, shop, techName, nav }) {
         </table>
       </div>
       <p className="legalNote">
-        Regular price is what the customer paid for that work the first time. Parts cost is what the replacement parts and sublet work cost you; the labor is shown as hours because the
-        tech's time isn't priced here. A warranty ticket only counts once it is posted.
+        Covered is what the work cost the customer the first time, less anything charged for it on the warranty ticket (before tax). Parts cost is what the replacement parts and sublet
+        work cost you; supplier credits are what you have marked as received on the Vendors page for the failed parts. The labor is shown as hours because the tech's time isn't priced
+        here. A warranty ticket only counts once it is posted.
       </p>
     </>
   );

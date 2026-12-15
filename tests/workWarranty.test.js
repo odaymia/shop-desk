@@ -142,3 +142,121 @@ test("the report adds up what was given away, what it cost, and whose work came 
   assert.equal(r.byTech.t1.count, 1);
   assert.equal(warrantyReport({ orders: { w1 }, fromTs: 0, toTs: 1 }).count, 0);
 });
+
+/* ---------- per-job warranties, part charging, supplier returns ---------- */
+import { jobTerms, cleanJobWarranty, stampJobWarranty, termsForLine, planPct, warrantyCharged, termsText } from "../src/lib/workWarranty.js";
+import { partReturns, returnRecord, returnTotals } from "../src/lib/partReturns.js";
+
+const padsJob = { id: "j1", name: "Front brakes", warranty: { parts: { mode: "lifetime" }, labor: { mode: "custom", months: 24, miles: 24000 } } };
+
+test("a job's own warranty: lifetime parts, its own length on labor, or the shop's", () => {
+  assert.deepEqual(jobTerms(padsJob, "part"), { lifetime: true, months: 0, miles: 0 });
+  assert.deepEqual(jobTerms(padsJob, "sublet"), { lifetime: true, months: 0, miles: 0 });
+  assert.deepEqual(jobTerms(padsJob, "labor"), { months: 24, miles: 24000 });
+  assert.equal(jobTerms({ name: "x" }, "part"), null);
+  assert.equal(jobTerms({ warranty: { parts: { mode: "custom", months: "", miles: "" } } }, "part"), null); // custom with nothing typed = standard
+  assert.deepEqual(cleanJobWarranty({ parts: { mode: "shop" }, labor: { mode: "shop", months: 5 } }), null);
+  assert.deepEqual(cleanJobWarranty({ parts: { mode: "lifetime", months: 9 }, labor: { mode: "custom", months: "24", miles: "24,000" } }), padsJob.warranty);
+  assert.deepEqual(cleanJobWarranty({ parts: { mode: "none" } }), { parts: { mode: "none" } });
+  assert.equal(termsText({ lifetime: true }), "lifetime");
+  assert.equal(termsText({ none: true }), "no warranty");
+});
+
+test("the promise is stamped on the job's lines at the sale and wins over later changes", () => {
+  const sold = stampJobWarranty([{ id: "1", kind: "part", job: "Front brakes" }, { id: "2", kind: "labor", job: "Front brakes" }, { id: "3", kind: "fee", job: "Front brakes" }], padsJob);
+  assert.deepEqual(sold[0].warrantyTerms, { lifetime: true, months: 0, miles: 0 });
+  assert.deepEqual(sold[1].warrantyTerms, { months: 24, miles: 24000 });
+  assert.equal(sold[2].warrantyTerms, undefined);
+  const jobsNow = { j1: { ...padsJob, warranty: { parts: { mode: "none" } } } }; // the job was changed since
+  assert.equal(termsForLine(sold[0], jobsNow, {}).lifetime, true);
+  /* an older invoice with no stamp goes by the job of that name today, then the shop */
+  assert.equal(termsForLine({ kind: "part", job: " front BRAKES " }, { j1: padsJob }, {}).lifetime, true);
+  assert.deepEqual(termsForLine({ kind: "labor", job: "Something else" }, { j1: padsJob }, { workWarranty: { months: 6, miles: 6000 } }), { months: 6, miles: 6000 });
+  assert.deepEqual(stampJobWarranty([{ id: "1", kind: "part" }], { name: "plain" }), [{ id: "1", kind: "part" }]);
+});
+
+test("lifetime never runs out; no warranty is never covered", () => {
+  const far = sold + 3000 * DAY;
+  const life = coverage({ at: sold, miles: 1000, now: far, currentMiles: 200000, terms: { lifetime: true } });
+  assert.equal(life.state, "in");
+  assert.match(coverageText(life, { lifetime: true }), /^Lifetime warranty\. Done 8\.2 years ago, 199,000 miles driven since\./);
+  const none = coverage({ at: sold, miles: 0, now: sold + DAY, currentMiles: 0, terms: { none: true } });
+  assert.equal(none.state, "out");
+  assert.match(coverageText(none, { none: true }), /^Sold with no warranty/);
+});
+
+test("how to charge, in one step", () => {
+  const part = { kind: "part" };
+  const labor = { kind: "labor" };
+  assert.deepEqual([planPct("auto", part, "in"), planPct("auto", labor, "out"), planPct("auto", labor, "check")], [0, 100, 0]);
+  assert.deepEqual([planPct("free", part, "out"), planPct("free", labor, "out")], [0, 0]);
+  assert.deepEqual([planPct("partsFree", part, "in"), planPct("partsFree", labor, "in"), planPct("partsFree", { kind: "sublet" }, "in")], [0, 100, 0]);
+  assert.deepEqual([planPct("laborFree", part, "in"), planPct("laborFree", labor, "in")], [100, 0]);
+});
+
+test("parts free, labor charged: the labor comes over at its price and still belongs to the warranty job", () => {
+  const lines = warrantyLines({ from: brakes, lineIds: ["a", "b", "c"], parts, mkId, cause: "part", pay: { c: 100, b: 50 }, returnParts: true });
+  const [pads, rotor, labor] = lines;
+  assert.equal(pads.price, 0);
+  assert.equal(pads.details, "Covered under warranty: no charge.");
+  assert.equal(rotor.price, 37.5); // half of 75
+  assert.equal(rotor.details, "Covered in part by the warranty: you pay 50% of the regular price.");
+  assert.equal(labor.rate, 160);
+  assert.equal(labor.details, "Not covered by the warranty: regular price.");
+  assert.ok(lines.every(isWarrantyLine));
+  assert.equal(pads.warrantyOf.vendorReturn, true);
+  assert.equal(rotor.warrantyOf.vendorReturn, true);
+  assert.equal(labor.warrantyOf.vendorReturn, undefined); // labor doesn't go back to a supplier
+  const ticket = { id: "o9", status: "open", lines };
+  assert.equal(warrantyCharged(ticket), 315); // 2 × 37.50 + 1.5 × 160
+  assert.equal(warrantyValue(ticket), 164.99); // 89.99 + 75 covered
+  const t = orderTotals(ticket, cfg);
+  assert.equal(t.parts, 75);
+  assert.equal(t.labor, 240);
+  assert.equal(t.supplies, 12); // shop supplies follow the labor that is charged
+  /* a price typed on the ticket afterwards changes what was covered */
+  const edited = { ...ticket, lines: lines.map((l) => (l === pads ? { ...l, price: 20 } : l)) };
+  assert.equal(warrantyValue(edited), 144.99);
+  assert.equal(warrantyValue({ lines: [{ ...pads, price: 500 }] }), 0); // never negative
+});
+
+test("the redo carries the promise the work was sold with", () => {
+  const first = { ...brakes, lines: stampJobWarranty(brakes.lines, padsJob) };
+  const lines = warrantyLines({ from: first, lineIds: ["a", "c"], parts, mkId, jobs: { j1: padsJob } });
+  assert.equal(lines[0].warrantyTerms.lifetime, true);
+  assert.deepEqual(lines[1].warrantyTerms, { months: 24, miles: 24000 });
+  /* no stamp on the old invoice: found by the job's name */
+  const viaName = warrantyLines({ from: brakes, lineIds: ["a"], parts, mkId, jobs: { j1: padsJob } });
+  assert.equal(viaName[0].warrantyTerms.lifetime, true);
+});
+
+test("failed parts owed back to the supplier, and where each one stands", () => {
+  const lines = warrantyLines({ from: brakes, lineIds: ["a", "b", "c"], parts, mkId, returnParts: true });
+  const w1 = { id: "w1", number: 1400, status: "invoiced", invoicedAt: sold + 40 * DAY, customerId: "c1", vehicleId: "v1", lines };
+  const noReturn = { id: "w2", number: 1401, status: "open", createdAt: sold + 41 * DAY, lines: warrantyLines({ from: brakes, lineIds: ["a"], parts, mkId }) };
+  const voided = { id: "w3", number: 1402, status: "void", lines: warrantyLines({ from: brakes, lineIds: ["a"], parts, mkId, returnParts: true }) };
+  const stock = { p1: { id: "p1", cost: 44, vendorId: "ven1" }, p2: { id: "p2", cost: 33 } };
+  let rows = partReturns({ orders: { o1: brakes, w1, noReturn, voided }, parts: stock, records: {} });
+  assert.equal(rows.length, 2); // the two parts on w1; not the labor, not the unmarked or voided tickets
+  const padsRow = rows.find((r) => r.description === "Front brake pads");
+  assert.equal(padsRow.vendorId, "ven1"); // the part's usual vendor
+  assert.equal(padsRow.status, "todo");
+  assert.equal(padsRow.fromNumber, 1200);
+  assert.equal(padsRow.cost, 44);
+  assert.deepEqual(returnTotals(rows), { open: 2, toSend: 2, waiting: 0, owed: 110, credited: 0, denied: 0 });
+
+  const rec = returnRecord(padsRow, { status: "credited", credit: "$40.00", ref: " CM-88 " }, 5);
+  assert.deepEqual(rec, { orderId: "w1", lineId: padsRow.lineId, vendorId: "ven1", status: "credited", ref: "CM-88", credit: 40, updatedAt: 5 });
+  const rotorRow = rows.find((r) => r.description === "Front rotor");
+  const records = { [padsRow.id]: rec, [rotorRow.id]: returnRecord(rotorRow, { status: "sent", vendorId: "ven2" }, 6) };
+  rows = partReturns({ orders: { w1 }, parts: stock, records });
+  assert.deepEqual(returnTotals(rows), { open: 1, toSend: 0, waiting: 1, owed: 66, credited: 40, denied: 0 });
+  assert.equal(rows.find((r) => r.description === "Front rotor").vendorId, "ven2");
+  assert.equal(returnRecord(padsRow, { status: "nonsense" }, 1).status, "todo");
+
+  /* the report nets the credit that came back */
+  const r = warrantyReport({ orders: { o1: brakes, w1 }, fromTs: 0, toTs: sold + 99 * DAY, returns: records });
+  assert.equal(r.cost, 110);
+  assert.equal(r.credit, 40);
+  assert.equal(r.charged, 0);
+});

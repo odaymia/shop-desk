@@ -445,7 +445,7 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
           {page === "jobs" && <Jobs shop={shop} cfg={cfg} flash={flash} />}
           {page === "coupons" && <Coupons shop={shop} cfg={cfg} flash={flash} />}
           {page === "email" && <EmailCenter shop={shop} cfg={cfg} saveCfg={saveCfg} flash={flash} />}
-          {page === "vendors" && <Vendors shop={shop} flash={flash} />}
+          {page === "vendors" && <Vendors shop={shop} flash={flash} nav={nav} />}
           {page === "staff" && <Staff roster={roster} saveRoster={saveRoster} flash={flash} />}
           {page === "reports" && <Reports shop={shop} cfg={cfg} employees={roster} nav={nav} />}
           {page === "analytics" && <Analytics shop={shop} cfg={cfg} nav={nav} flash={flash} />}

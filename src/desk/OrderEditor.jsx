@@ -66,7 +66,7 @@ import { OrderSign } from "./Signing.jsx";
 import { TireQuote } from "./TireQuote.jsx";
 import { RotationBuilder } from "./RotationBuilder.jsx";
 import { WarrantyBuilder } from "./WarrantyBuilder.jsx";
-import { isWarrantyLine, warrantyValue } from "../lib/workWarranty.js";
+import { isWarrantyLine, warrantyValue, stampJobWarranty } from "../lib/workWarranty.js";
 import { MotorLink } from "./MotorLink.jsx";
 import { PortalQR } from "./QR.jsx";
 import { tireName } from "../lib/tires.js";
@@ -1362,8 +1362,8 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
                 <Money v={t.tax} />
               </div>
               {warrantyValue(o) > 0 && (
-                <div className="muted" title="What the customer paid for this work the first time. It is not charged again.">
-                  <span>Warranty work, no charge</span>
+                <div className="muted" title="What the warranty covered on this ticket: what the work cost the first time, less anything charged for it now.">
+                  <span>Covered by warranty</span>
                   <Money v={warrantyValue(o)} />
                 </div>
               )}
@@ -1709,7 +1709,7 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
               mileageIn: miles && !toNum(d.mileageIn) && !toNum(d.mileageOut) ? miles : d.mileageIn,
             }));
             setPick(null);
-            flash("Warranty work added at no charge");
+            flash("Warranty work added");
           }}
         />
       )}
@@ -1768,7 +1768,8 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
           lastTireSize={lastTireSize}
           onClose={() => setPick(null)}
           onPick={(j, count, tire) => {
-            let lines = jobLines(j, cfg, shop.parts, uid, count).map((l) => (l.kind === "labor" ? { ...l, techId: o.topTechId || o.techId || null } : l));
+            /* a job with its own warranty (lifetime pads) stamps the promise on its lines as sold */
+            let lines = stampJobWarranty(jobLines(j, cfg, shop.parts, uid, count), j).map((l) => (l.kind === "labor" ? { ...l, techId: o.topTechId || o.techId || null } : l));
             if (tire) {
               /* the chosen tire becomes the job's tire line: replaces a
                  placeholder "Tire" part with no inventory link, else is added */
@@ -2046,7 +2047,7 @@ function LineRow({ l, prev, rules, techs, locked, set, remove, removeJob }) {
         <td>
           <span className="kindTag">{tag}</span>
           {l.unit ? <span className="kindTag"> / {l.unit}</span> : null}
-          {isWarrantyLine(l) ? <span className="kindTag warr" title={`Redone free from invoice #${l.warrantyOf.number}`}>Warranty</span> : null}
+          {isWarrantyLine(l) ? <span className="kindTag warr" title={`Redone from invoice #${l.warrantyOf.number}${l.warrantyOf.vendorReturn ? ". The old part goes back to the supplier for credit." : ""}`}>Warranty</span> : null}
         </td>
         {l.kind === "note" ? (
           <td colSpan={6}>

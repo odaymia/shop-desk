@@ -1,5 +1,5 @@
 import { Fragment, useEffect } from "react";
-import { warrantyValue } from "../lib/workWarranty.js";
+import { warrantyValue, isWarrantyLine, termsText } from "../lib/workWarranty.js";
 import { fmtMoney, laborQtyText, lineAmount, orderTotals, statusLabel, conditionLabel, owesBalance, paymentDesc, cashTenderLines } from "../lib/invoice.js";
 import { customerName, vehicleName } from "./useShop.js";
 import { fmtDate, fmtDateTime, fmtTime, fmtPhone } from "./ui.jsx";
@@ -193,7 +193,7 @@ export function PrintTicket({ order: o, shop, cfg, employees, onClose }) {
               <div style={{ fontSize: 9.5, color: "#666", justifyContent: "flex-start" }}>Tax includes the taxable oil and filter in the oil-change package.</div>
             )}
             {warrantyValue(o) > 0 && (
-              <div style={{ fontSize: 9.5, color: "#666", justifyContent: "flex-start" }}>Warranty work on this ticket, done at no charge: {fmtMoney(warrantyValue(o))} of parts and labor.</div>
+              <div style={{ fontSize: 9.5, color: "#666", justifyContent: "flex-start" }}>Covered by warranty on this ticket: {fmtMoney(warrantyValue(o))} of parts and labor.</div>
             )}
             <div className="grand">
               <span>Total</span>
@@ -351,6 +351,7 @@ function LineRow({ l, shop, cfg, compact }) {
         {vendor ? <span style={{ color: "#777" }}> · Sublet to {vendor.name}{vendor.city ? `, ${vendor.city}` : ""}</span> : null}
         {epaId ? <span style={{ color: "#777" }}> · EPA ID {epaId}</span> : null}
         {l.kind !== "note" && l.details ? <div style={{ color: "#444", fontSize: 11, marginTop: 2, whiteSpace: "pre-wrap" }}>{l.details}</div> : null}
+        {l.warrantyTerms && !isWarrantyLine(l) ? <div style={{ color: "#444", fontSize: 11, marginTop: 2 }}>{l.warrantyTerms.none ? "Sold with no warranty." : `Warranty: ${termsText(l.warrantyTerms)}.`}</div> : null}
       </td>
       <td className="r">{l.kind === "labor" ? laborQtyText(l) : l.kind === "note" ? "" : l.qty}</td>
       <td className="r">{l.kind === "labor" ? fmtMoney(l.rate) : l.kind === "note" ? "" : fmtMoney(l.price)}</td>
