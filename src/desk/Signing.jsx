@@ -343,7 +343,7 @@ export function SignatureStation({ shop, cfg, flash, onLock }) {
           <img src={cfg.logo || defaultLogo} alt="" />
           <h1>Thank you!</h1>
           <p className="muted" style={{ maxWidth: 460, marginBottom: 8 }}>Scan to see your receipts and service history any time.</p>
-          <QR value={portalUrl()} size={260} />
+          <QR value={portalUrl(cfg)} size={260} />
           {email ? (
             <p className="muted" style={{ maxWidth: 460 }}>
               Sign in with your email: <strong>{email}</strong>. First time? Tap <strong>“Email me a sign-in link.”</strong>

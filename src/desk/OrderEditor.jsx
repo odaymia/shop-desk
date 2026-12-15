@@ -1532,7 +1532,7 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
 
       {pick === "customer" && <CustomerPicker shop={shop} cfg={cfg} onPick={pickCustomer} onClose={() => setPick(null)} />}
       {signing && <OrderSign order={o} shop={shop} cfg={cfg} flash={flash} onDone={() => setSigning(false)} />}
-      {showQR && <PortalQR customer={customer} onClose={() => setShowQR(false)} />}
+      {showQR && <PortalQR customer={customer} cfg={cfg} onClose={() => setShowQR(false)} />}
       {sticker && shop.orders[sticker.id] && (
         <Sticker
           order={shop.orders[sticker.id]}

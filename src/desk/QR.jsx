@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import qrcode from "qrcode-generator";
 import { Modal } from "./ui.jsx";
+import { portalAddress } from "../lib/portal.js";
 
 /* A scalable QR code as inline SVG — no network, prints fine. */
 export function QR({ value, size = 220 }) {
@@ -18,17 +19,24 @@ export function QR({ value, size = 220 }) {
   return <div className="qr" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-/* The customer portal lives next to the desk build at /portal/. Derive it
-   from wherever the desk is being served so it works on any host. */
-export function portalUrl() {
+/* The app's own copy of the customer portal, next to the desk build at
+   /portal/, wherever the desk is being served. For the shop's own use (the
+   preview); customers are given portalUrl(cfg). */
+export function appPortalUrl() {
   const { origin, pathname } = window.location;
   return origin + pathname.replace(/[^/]*$/, "") + "portal/";
+}
+/* The My Garage address to hand a customer: the shop's own domain when it
+   has one, else the app's copy. */
+export function portalUrl(cfg) {
+  const { origin, pathname } = window.location;
+  return portalAddress(cfg, origin + pathname.replace(/[^/]*$/, ""));
 }
 
 /* Show the customer a QR to their portal so they can pull up every receipt
    themselves. The email stays on the screen, never in the QR/URL. */
-export function PortalQR({ customer, onClose }) {
-  const url = portalUrl();
+export function PortalQR({ customer, cfg, onClose }) {
+  const url = portalUrl(cfg);
   const email = customer && customer.email ? String(customer.email).trim() : "";
   return (
     <Modal title="Customer receipts" onClose={onClose}>

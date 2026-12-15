@@ -3,7 +3,7 @@ import { planMenu, planTrusted, planIsEmpty } from "../lib/fleetPlan.js";
 import { portalPayload, shopPublicPayload } from "../lib/portal.js";
 import { PlanEditor } from "../portal/PlanEditor.jsx";
 import { useFleetPlan } from "./fleetPlan.js";
-import { portalUrl } from "./QR.jsx";
+import { portalUrl, appPortalUrl } from "./QR.jsx";
 import { vehicleName } from "./useShop.js";
 import { fleetName } from "../lib/fleet.js";
 import defaultLogo from "../assets/genie-logo.png";
@@ -31,7 +31,8 @@ export function FleetPlanCard({ shop, cfg, cust: c, vehs, flash }) {
       /* the shop's own logo, as on the real portal; a very large one is left out so the preview fits in the browser's storage */
       const logo = cfg.logo && String(cfg.logo).length < 400000 ? cfg.logo : new URL(defaultLogo, window.location.href).href;
       window.localStorage.setItem("sd:portalPreview", JSON.stringify({ at: Date.now(), email, plan, shop: { ...pub, logo }, row: { shop_id: "preview", customer_id: c.id, data } }));
-      window.open(portalUrl() + "?preview=1", "_blank", "noopener");
+      /* the preview reads what was just put in this browser's storage, so it has to open on this app's own address */
+      window.open(appPortalUrl() + "?preview=1", "_blank", "noopener");
     } catch (e) {
       console.error("portal preview failed", e);
       flash("Couldn't build the preview.", "out");
@@ -78,7 +79,7 @@ export function FleetPlanCard({ shop, cfg, cust: c, vehs, flash }) {
           ? "The customer portal is off, so the manager can't see the fleet pages yet. Turn it on in Settings."
           : !email
           ? "Add an email to this account (Edit info) so the manager can sign in to the portal."
-          : `The manager signs in at ${portalUrl()} with ${email} to see ${fleetName(c)}'s vehicles, what is due, reports, and to change this plan.`}
+          : `The manager signs in at ${portalUrl(cfg)} with ${email} to see ${fleetName(c)}'s vehicles, what is due, reports, and to change this plan.`}
         {cloudNote === "setup" && " One step is left before they can save a plan there themselves: run supabase/fleet.sql once in Supabase (SQL editor). Plans taken down here already work."}
         {cloudNote === "offline" && " Couldn't reach the cloud just now, so this may not show a change made on the portal in the last few minutes."}
       </p>

@@ -150,3 +150,15 @@ export function shopPublicPayload(cfg, jobs, parts) {
     updatedAt: Date.now(),
   };
 }
+
+/* Where a shop's customers open My Garage: on the shop's own web address
+   once it has one (Settings → Website → Your own domain), so nothing a
+   customer is handed carries the app's address. Until then, the app's own
+   copy. appBase is the folder the desk is served from, ending in "/". */
+export function portalAddress(cfg, appBase) {
+  const domain = String(((cfg && cfg.website) || {}).domain || "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/[/?#].*$/, "");
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain) ? `https://${domain.toLowerCase()}/portal/` : `${appBase || ""}portal/`;
+}

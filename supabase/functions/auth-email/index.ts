@@ -24,9 +24,16 @@
 //                           own, and for staff sign-in emails, e.g.
 //                           "Bolt Badger <mail@yourdomain.com>"
 //   SEND_EMAIL_HOOK_SECRET  the secret the hook page generates (v1,whsec_…)
-//   AUTH_PORTAL_URL         (optional) the My Garage address to use when the
-//                           request didn't come from one. Left out, it is
-//                           worked out from EMAIL_UNSUB_PAGE.
+//   AUTH_PORTAL_URL         (optional) the standard My Garage address, e.g.
+//                           https://yourshop.com/portal/. Left out, it is
+//                           worked out from EMAIL_UNSUB_PAGE. A shop whose
+//                           own domain is this address's, or is listed in
+//                           AUTH_TRUSTED_HOSTS, always gets its links on its
+//                           own domain.
+//   AUTH_TRUSTED_HOSTS      (optional) more shop domains that may receive
+//                           sign-in links, separated by commas. Only add a
+//                           domain that really serves that shop's My Garage:
+//                           whoever runs it can sign in as the customer.
 //   AUTH_BRAND_NAME         (optional) the product's name on staff emails.
 //                           Default "Bolt Badger".
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -44,6 +51,7 @@ const DEFAULT_FROM = Deno.env.get("EMAIL_DEFAULT_FROM") || "";
 const BRAND_NAME = Deno.env.get("AUTH_BRAND_NAME") || "Bolt Badger";
 const UNSUB_PAGE = Deno.env.get("EMAIL_UNSUB_PAGE") || "";
 const PORTAL_URL = Deno.env.get("AUTH_PORTAL_URL") || (/\/unsubscribe\/?(\?.*)?$/.test(UNSUB_PAGE) ? UNSUB_PAGE.replace(/\/unsubscribe\/?(\?.*)?$/, "/portal/") : "");
+const TRUSTED_HOSTS = Deno.env.get("AUTH_TRUSTED_HOSTS") || "";
 
 /* <auth-email-core> */
 const str = (s: unknown) => String(s ?? "").trim();
@@ -100,15 +108,29 @@ const hostOf = (u: unknown) => {
   return url ? url.hostname.replace(/^www\./, "").toLowerCase() : "";
 };
 
-/* The address the button opens. For a customer: their shop's My Garage page
-   (the one they asked from, which Supabase has already checked against the
-   project's allowed addresses, else the standard one), carrying the one-time
-   token for that page to redeem. For staff: Supabase's own confirm address,
-   which then sends them on to the app. "" when there is nowhere to send them. */
-function confirmLink(a: { portal: boolean; redirectTo: string; portalUrl: string; supaUrl: string; tokenHash: string; type: string }) {
+/* The shop's own My Garage address, when its domain is one this project
+   vouches for: the standard portal's own domain, or one on the trusted list.
+   A sign-in link lets whoever receives it in as the customer, so a domain a
+   shop merely typed into its settings is not enough. */
+function shopPortal(shopDomain: unknown, portalUrl: string, trustedHosts: string) {
+  const host = hostOf(shopDomain);
+  if (!host) return "";
+  const trusted = [hostOf(portalUrl), ...str(trustedHosts).split(",").map(hostOf)].filter(Boolean);
+  if (!trusted.includes(host)) return "";
+  const typed = str(shopDomain).replace(/^https?:\/\//i, "").replace(/[/?#].*$/, "").toLowerCase();
+  return `https://${typed}/portal/`;
+}
+
+/* The address the button opens. For a customer: My Garage on their shop's
+   own domain when it has a vouched-for one; else the My Garage page they
+   asked from (which Supabase has already checked against the project's
+   allowed addresses); else the standard one. It carries the one-time token
+   for that page to redeem. For staff: Supabase's own confirm address, which
+   then sends them on to the app. "" when there is nowhere to send them. */
+function confirmLink(a: { portal: boolean; redirectTo: string; portalUrl: string; shopPortal?: string; supaUrl: string; tokenHash: string; type: string }) {
   if (!a.tokenHash) return "";
   if (a.portal) {
-    const base = fromPortal(a.redirectTo) ? publicUrl(a.redirectTo) : publicUrl(a.portalUrl);
+    const base = publicUrl(a.shopPortal) || (fromPortal(a.redirectTo) ? publicUrl(a.redirectTo) : publicUrl(a.portalUrl));
     if (!base) return "";
     base.search = "";
     base.hash = "";
@@ -267,8 +289,9 @@ async function resend(body: unknown) {
 Deno.serve(async (req) => {
   /* opened in a browser: is it ready? (yes/no only, never a secret) */
   if (req.method === "GET") {
-    const ready = { emailKey: !!RESEND, hookSecret: !!HOOK_SECRET, defaultSender: !!DEFAULT_FROM, portalAddress: !!PORTAL_URL };
-    return json({ ok: true, function: "auth-email", ready, allSet: ready.emailKey && ready.hookSecret && ready.defaultSender && ready.portalAddress });
+    const ready = { emailKey: !!RESEND, hookSecret: !!HOOK_SECRET, defaultSender: !!DEFAULT_FROM, portalAddress: !!publicUrl(PORTAL_URL) };
+    /* the My Garage address is public, so it is shown: it is where customers' links will point */
+    return json({ ok: true, function: "auth-email", ready, allSet: ready.emailKey && ready.hookSecret && ready.defaultSender && ready.portalAddress, myGarage: PORTAL_URL });
   }
   if (req.method !== "POST") return fail(405, "POST only");
   const raw = await req.text();
@@ -305,6 +328,7 @@ Deno.serve(async (req) => {
     let brand: Parameters<typeof renderEmail>[0] = { name: portal ? "" : BRAND_NAME, color: "#1f2937", portal };
     let sender = { from: DEFAULT_FROM, fallback: "", replyTo: "" };
     let logo: ReturnType<typeof logoAttachment> = null;
+    let ownPortal = "";
     if (portal && rows.length) {
       const ids = [...new Set(rows.map((r) => r.shop_id))].slice(0, 5);
       const { data: cfgs } = await admin.from("kv").select("shop_id, value").eq("key", "sd:config").in("shop_id", ids);
@@ -320,6 +344,7 @@ Deno.serve(async (req) => {
       logo = logoAttachment(cfg.logo);
       brand = { name: str(cfg.shopName), color: hex(site.brandColor, "#1f2937"), phone: str(cfg.shopPhone), address: str(cfg.shopAddress), hasLogo: !!logo, portal };
       sender = shopFrom(cfg, DEFAULT_FROM, BRAND_NAME);
+      ownPortal = shopPortal(site.domain, PORTAL_URL, TRUSTED_HOSTS);
     }
     if (!sender.from) return fail(500, "Email isn't set up: no sender address (EMAIL_DEFAULT_FROM).");
 
@@ -334,7 +359,7 @@ Deno.serve(async (req) => {
 
     for (const s of sends) {
       const copy = copyFor(type, brand, s.token);
-      const link = copy.button ? confirmLink({ portal, redirectTo, portalUrl: PORTAL_URL, supaUrl: SUPA_URL, tokenHash: s.hash, type }) : "";
+      const link = copy.button ? confirmLink({ portal, redirectTo, portalUrl: PORTAL_URL, shopPortal: ownPortal, supaUrl: SUPA_URL, tokenHash: s.hash, type }) : "";
       if (copy.button && !link) return fail(500, "Email isn't set up: no My Garage address to send people to (AUTH_PORTAL_URL).");
       const { html, text } = renderEmail(brand, copy, link);
       const message = { to: [s.to], subject: copy.subject, html, text, reply_to: sender.replyTo || undefined, attachments: logo ? [logo] : undefined, tags: [{ name: "kind", value: "sign-in" }] };

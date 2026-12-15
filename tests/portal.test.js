@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dueServices, portalPayload, shopPublicPayload } from "../src/lib/portal.js";
+import { dueServices, portalPayload, shopPublicPayload, portalAddress } from "../src/lib/portal.js";
 
 const cfg = { shopName: "Genie", taxRate: 7.75, partsTaxable: true, laborTaxable: false, suppliesPct: 0, laborRate: 150 };
 const now = Date.UTC(2026, 8, 8);
@@ -128,4 +128,13 @@ test("garage: the review uses the highest mileage on record and prices parts fro
   assert.equal(rv.mileage, 50000); // invoices top out at 48,000; the car's own reading is higher
   assert.equal(vehicleReviewRows({ cfg: {}, vehicle: { ...v, mileage: 1000 }, orders, parts }).mileage, 48000);
   assert.equal(rv.rows.find((x) => x.id === "wipers").effPrice, 14.99);
+});
+
+test("portalAddress: customers get the shop's own domain once it has one", () => {
+  const app = "https://app.example.com/shop-desk/";
+  assert.equal(portalAddress({}, app), "https://app.example.com/shop-desk/portal/");
+  assert.equal(portalAddress({ website: { domain: "" } }, app), "https://app.example.com/shop-desk/portal/");
+  assert.equal(portalAddress({ website: { domain: "genieautocenter.com" } }, app), "https://genieautocenter.com/portal/");
+  assert.equal(portalAddress({ website: { domain: "https://www.GenieAutoCenter.com/some/page?x=1" } }, app), "https://www.genieautocenter.com/portal/");
+  assert.equal(portalAddress({ website: { domain: "not a domain" } }, app), "https://app.example.com/shop-desk/portal/");
 });

@@ -44,8 +44,44 @@ async function loadPortal() {
   mountPortal(root);
 }
 
+/* The other pages a customer is sent to by text or email: sign an estimate,
+   read an inspection report, stop marketing email. On the shop's own domain
+   each is a bare page that loads this script; the real page is fetched from
+   the app and put on screen in place (never document.write, see redraw.js):
+   its styles and body first, then its script, which expects them there. The
+   address bar stays on the shop's domain throughout. */
+const APP_PAGES = ["sign", "inspect", "unsubscribe"];
+const appPage = (location.pathname.match(/(?:^|\/)([a-z]+)\/?$/i) || [])[1];
+async function loadAppPage(name) {
+  const pageUrl = new URL(`../${name}/index.html`, here);
+  const res = await fetch(pageUrl, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`page ${name}: ${res.status}`);
+  const next = new DOMParser().parseFromString(await res.text(), "text/html");
+  const scripts = [...next.querySelectorAll("script[src]")];
+  scripts.forEach((s) => s.remove());
+  document.title = next.title || document.title;
+  const old = [...document.head.querySelectorAll("style")];
+  for (const s of next.head.querySelectorAll("style")) {
+    const el = document.createElement("style");
+    el.textContent = s.textContent;
+    document.head.appendChild(el);
+  }
+  old.forEach((s) => s.remove());
+  for (const a of [...document.body.attributes]) document.body.removeAttribute(a.name);
+  for (const a of [...next.body.attributes]) document.body.setAttribute(a.name, a.value);
+  document.body.replaceChildren(...[...next.body.childNodes].map((n) => document.adoptNode(n)));
+  for (const s of scripts) {
+    const el = document.createElement("script");
+    el.type = "module";
+    el.crossOrigin = "anonymous";
+    el.src = new URL(s.getAttribute("src"), pageUrl).href; // the app's address, not this page's
+    document.head.appendChild(el);
+  }
+}
+
 async function load() {
   if (onOwnDomain && isPortalPath) return loadPortal();
+  if (onOwnDomain && APP_PAGES.includes(String(appPage || "").toLowerCase())) return loadAppPage(appPage.toLowerCase());
   const q = new URLSearchParams(location.search);
   const slug = String((meta && meta.content) || q.get("s") || "").toLowerCase().replace(/[^a-z0-9-]/g, "");
   if (!slug) return say("No shop in this address.");

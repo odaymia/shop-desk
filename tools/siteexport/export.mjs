@@ -78,28 +78,31 @@ write(
     live: { src: `${APP}site/app.js`, slug, canonical: home },
   })
 );
-/* /portal/ on the shop's domain: a bare page that loads the same script,
-   which sees the path and mounts the customer portal there */
-write(
-  "portal/index.html",
-  `<!DOCTYPE html>
+/* Pages on the shop's domain that the same script fills in when it sees
+   the path: /portal/ (My Garage), and the pages a customer is sent to by
+   text or email (/sign/, /inspect/, /unsubscribe/), so no link a customer is
+   handed has to carry the app's address. */
+const appPage = (title, waiting) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>My Garage · ${esc(p.name)}</title>
-<!-- marks this as a Bolt Badger shop site so the app serves the customer portal here -->
+<title>${esc(title)} · ${esc(p.name)}</title>
+<!-- marks this as a Bolt Badger shop site so the app fills this page in -->
 <meta name="bolt-badger-site" content="${esc(slug)}">
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f5f0;color:#5b616c;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;padding:24px}</style>
 </head>
 <body>
-<div id="msg">Loading your garage…</div>
+<div id="msg">${esc(waiting)}</div>
 <script type="module" src="${APP}site/app.js"></script>
 </body>
 </html>
-`
-);
+`;
+write("portal/index.html", appPage("My Garage", "Loading your garage…"));
+write("sign/index.html", appPage("Review and sign", "One moment…"));
+write("inspect/index.html", appPage("Your vehicle report", "One moment…"));
+write("unsubscribe/index.html", appPage("Email preferences", "One moment…"));
 write("CNAME", domain + "\n");
 write(".nojekyll", "");
 write("robots.txt", `User-agent: *\nAllow: /\nSitemap: ${home}sitemap.xml\n`);

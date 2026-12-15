@@ -3,7 +3,7 @@ import { Field, Text } from "./ui.jsx";
 import { DEFAULT_WEBSITE, FALLBACK_HIGHLIGHTS, DEFAULT_FAQ, DAY_NAMES, parseHoursText, normalizeHoursWeek, hoursText, slugify, couponText } from "../lib/website.js";
 import { renderSite } from "../lib/siteRender.js";
 import { offerSlug } from "../lib/website.js";
-import { QR } from "./QR.jsx";
+import { QR, portalUrl } from "./QR.jsx";
 import qrcode from "qrcode-generator";
 import { cloud } from "../storage/index.js";
 
@@ -85,7 +85,6 @@ function TireConnectSync({ flash }) {
    "Save settings" publishes it. */
 
 const siteUrl = (slug) => new URL(`site/?s=${encodeURIComponent(slug)}`, window.location.href).toString();
-const portalUrl = () => new URL("portal/", window.location.href).toString();
 /* A coupon's ad landing page: the ?offer= form survives ad platforms that
    strip or mangle #fragments */
 const offerUrl = (slug, c) => `${siteUrl(slug)}&offer=${encodeURIComponent(offerSlug(c))}`;
@@ -135,7 +134,7 @@ export function WebsiteSettings({ d, set, shop, flash }) {
     if (!shop) return;
     const t = setTimeout(() => {
       try {
-        setSrcDoc(renderSite(shop.buildSite({ ...d, website: { ...w, slug } }), { preview: true, portalUrl: d.portalEnabled ? portalUrl() : "" }));
+        setSrcDoc(renderSite(shop.buildSite({ ...d, website: { ...w, slug } }), { preview: true, portalUrl: d.portalEnabled ? portalUrl({ ...d, website: w }) : "" }));
       } catch (e) {
         console.error("website preview", e);
       }

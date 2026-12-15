@@ -14,7 +14,7 @@ function core() {
   const a = src.indexOf("/* <auth-email-core> */");
   const b = src.indexOf("/* </auth-email-core> */");
   assert.ok(a > 0 && b > a, "auth-email-core markers are in the function");
-  return new Function(`${strip(src.slice(a, b))}; return { validHook, publicUrl, fromPortal, hostOf, confirmLink, copyFor, renderEmail, logoAttachment, pickShop, shopFrom };`)();
+  return new Function(`${strip(src.slice(a, b))}; return { validHook, publicUrl, fromPortal, hostOf, confirmLink, shopPortal, copyFor, renderEmail, logoAttachment, pickShop, shopFrom };`)();
 }
 const SUPA = "https://abc.supabase.co";
 
@@ -58,6 +58,25 @@ test("sign-in email: the button never points at localhost", { skip }, () => {
   assert.equal(confirmLink({ ...base, portal: false, redirectTo: "https://app.example.com/shop-desk/", type: "recovery" }), `${SUPA}/auth/v1/verify?token=tok123&type=recovery&redirect_to=https%3A%2F%2Fapp.example.com%2Fshop-desk%2F`);
   assert.equal(confirmLink({ ...base, portal: false, redirectTo: "http://localhost:3000" }), `${SUPA}/auth/v1/verify?token=tok123&type=signup`);
   assert.equal(confirmLink({ ...base, portal: true, redirectTo: "https://genieautocenter.com/portal/", tokenHash: "" }), "");
+});
+
+test("sign-in email: a shop with its own domain gets every link on that domain, but only a vouched-for one", { skip }, () => {
+  const { confirmLink, shopPortal } = core();
+  const std = "https://genieautocenter.com/portal/";
+  // the shop's domain is the standard portal's: always theirs, with or without www, however it was typed
+  assert.equal(shopPortal("genieautocenter.com", std, ""), "https://genieautocenter.com/portal/");
+  assert.equal(shopPortal("https://www.GenieAutoCenter.com/", std, ""), "https://www.genieautocenter.com/portal/");
+  // another shop's domain counts once it is on the trusted list
+  assert.equal(shopPortal("joeslube.example", std, ""), "");
+  assert.equal(shopPortal("joeslube.example", std, "other.example, www.joeslube.example"), "https://joeslube.example/portal/");
+  assert.equal(shopPortal("", std, ""), "");
+  assert.equal(shopPortal("localhost", "http://localhost:3000/portal/", ""), "");
+
+  const base = { supaUrl: SUPA, tokenHash: "tok123", type: "magiclink", portalUrl: std, portal: true };
+  // asked from the app's copy of My Garage: the link still lands on the shop's own domain
+  assert.equal(confirmLink({ ...base, redirectTo: "https://app.example.com/shop-desk/portal/", shopPortal: shopPortal("genieautocenter.com", std, "") }), "https://genieautocenter.com/portal/?token_hash=tok123&type=magiclink");
+  // a domain nobody vouched for is ignored, however the shop typed it
+  assert.equal(confirmLink({ ...base, redirectTo: "https://app.example.com/shop-desk/portal/", shopPortal: shopPortal("evil.example", std, "") }), "https://app.example.com/shop-desk/portal/?token_hash=tok123&type=magiclink");
 });
 
 test("sign-in email: carries the shop's name, color, logo and contact, and nothing unescaped", { skip }, () => {

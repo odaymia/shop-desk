@@ -7,6 +7,7 @@ import { workWarrantyTerms } from "../lib/workWarranty.js";
 import { Field, Text, Num, toNum } from "./ui.jsx";
 import { CloudSync } from "../components/CloudSync.jsx";
 import defaultLogo from "../assets/genie-logo.png";
+import { portalUrl } from "./QR.jsx";
 import { PLATE_PROVIDER } from "../lib/plate.js";
 import { ImportPanel } from "./Import.jsx";
 import { CarfaxPanel } from "./CarfaxPanel.jsx";
@@ -56,7 +57,6 @@ function readLogo(file) {
 
 /* Shop info, pricing rules, what prints on the invoice, and the cloud
    account. */
-const portalUrl = () => new URL("portal/", window.location.href).toString();
 
 /* Trim a per-category override map, dropping empty items and any category
    whose list is empty (so it falls back to the built-in list). */
@@ -912,7 +912,7 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
             <Text value={d.hours || ""} onChange={set("hours")} placeholder="Mon–Fri 8–6, Sat 8–2" />
           </Field>
           <div className="rowBtns" style={{ alignItems: "center" }}>
-            <a className="btn" href={portalUrl()} target="_blank" rel="noreferrer">
+            <a className="btn" href={portalUrl(cfg)} target="_blank" rel="noreferrer">
               Open the portal ↗
             </a>
             <button
@@ -929,7 +929,7 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
           </div>
           <p className="legalNote" style={{ marginTop: 6 }}>
             Prices on the portal come from canned jobs ticked "Show on the customer portal." Give customers the link:{" "}
-            {portalUrl()}
+            {portalUrl(cfg)}
           </p>
 
           <CarfaxPanel cfg={cfg} shop={shop} d={d} set={set} flash={flash} />
