@@ -104,3 +104,31 @@
 .rcCheck .grid div { display:flex; justify-content:space-between; gap:6px; border-bottom:1px dotted var(--line); padding:2px 0; }
 .rcCheck .grid strong { white-space:nowrap; }
 @media (max-width:520px) { .rcCheck .grid { grid-template-columns:1fr; } }
+
+/* fleet manager's pages */
+.pt.wide { max-width:940px; }
+.ptTabs.row { flex-direction:row; flex-wrap:wrap; gap:8px; }
+.ptTabs.row .btn { width:auto; flex:0 1 auto; padding:9px 16px; font-size:15px; text-align:center; border-radius:10px; }
+.ptStats { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin:14px 0; }
+.ptStats > div { border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:var(--panel2, #f7f7f5); }
+.ptStats span { display:block; color:var(--muted); font-size:12.5px; }
+.ptStats b { font-size:22px; font-variant-numeric:tabular-nums; }
+.ptStats .hot b { color:var(--warn); }
+.ptFleet { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.ptFleet > li { border:1px solid var(--line); border-radius:12px; background:#fff; }
+.ptFleetHead { display:flex; gap:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; width:100%; padding:12px 14px; background:none; border:0; text-align:left; font:inherit; color:inherit; cursor:pointer; }
+.ptFleetHead strong { display:block; font-size:16px; }
+.ptFleetHead small { color:var(--muted); font-size:13px; }
+.ptChips { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.ptChips em, .ptTable em { font-style:normal; font-size:11.5px; font-weight:800; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+em.due { background:rgba(198,40,40,.10); color:var(--warn); }
+em.soon { background:rgba(196,122,0,.12); color:var(--amber); }
+em.ok { background:rgba(46,139,87,.10); color:var(--live); }
+.ptFleetBody { padding:0 14px 14px; }
+.ptTable { width:100%; border-collapse:collapse; font-size:14.5px; }
+.ptTable th { text-align:left; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; padding:6px 8px 6px 0; border-bottom:1px solid var(--line); }
+.ptTable td { padding:8px 8px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+.ptTable small { display:block; color:var(--muted); font-size:12.5px; }
+.ptTable .r { text-align:right; font-variant-numeric:tabular-nums; }
+.ptBar { height:14px; min-width:2px; border-radius:4px; background:var(--signal); margin-top:3px; }
+.ptPreview { background:#fff7e0; border:1px solid #e6c766; border-radius:12px; padding:10px 14px; margin-bottom:14px; font-size:14px; }

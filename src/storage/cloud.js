@@ -541,6 +541,21 @@ async function handleSiteRequest(id) {
   if (error) throw error;
 }
 
+/* Fleet service plans (supabase/fleet.sql). The fleet manager saves theirs
+   from the portal; the desk reads it, and can save one taken by phone. */
+async function getFleetPlan(customerId) {
+  if (!state.linked) return null;
+  const { data, error } = await supabase.from("fleet_plans").select("email, data, updated_at").eq("shop_id", state.shopId).eq("customer_id", customerId).maybeSingle();
+  if (error) throw error;
+  return data || null;
+}
+async function saveFleetPlan(customerId, data) {
+  if (!state.linked) return false;
+  const { error } = await supabase.from("fleet_plans").upsert({ shop_id: state.shopId, customer_id: customerId, email: "", data });
+  if (error) throw error;
+  return true;
+}
+
 /* TireConnect online orders/quotes delivered by webhook. Read live; staff
    turn each into a ticket, then it drops off the list. */
 async function listTireOrders() {
@@ -848,6 +863,8 @@ export const cloud = {
   handleSiteRequest,
   listTireOrders,
   handleTireOrder,
+  getFleetPlan,
+  saveFleetPlan,
   tireConnectWebhookUrl,
   getTireConnectSecret,
   saveTireConnectSecret,

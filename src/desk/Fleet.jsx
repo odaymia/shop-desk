@@ -5,6 +5,7 @@ import { vehicleName, vehiclesOf, ordersOf, searchText, customerName, activeList
 import { workSummary } from "./Customers.jsx";
 import { isFleet, fleetName, fleetStats, DEFAULT_FLEET, moveVehicleToFleet } from "../lib/fleet.js";
 import { orderTotals, statusLabel } from "../lib/invoice.js";
+import { FleetPlanCard } from "./FleetPlanCard.jsx";
 
 /* Fleet accounts: businesses with a house account, automatic per-category
    discounts, all their cars in one place, and a spend/owed report. */
@@ -218,6 +219,7 @@ function FleetDetail({ shop, cfg, nav, flash, onNew, cust: c, onBack, editing, s
               <span>By type — Oil <Money v={stats.byCat.oil} /> · Tires <Money v={stats.byCat.tires} /> · Mechanical <Money v={stats.byCat.mechanical} /></span>
             </div>
           </div>
+          <FleetPlanCard shop={shop} cfg={cfg} cust={c} vehs={vehs} flash={flash} />
         </div>
 
         <div className="stack">

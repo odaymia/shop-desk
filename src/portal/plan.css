@@ -1,0 +1,20 @@
+/* The fleet service plan editor. Used on the manager's portal and on the
+   shop's Fleet page, so it leans only on base.css. */
+.planRules { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.planRules li { border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fff; display:flex; gap:12px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; }
+.planRules li.off { opacity:.6; }
+.planRules strong { display:block; font-size:16px; }
+.planRules small { display:block; color:var(--muted); font-size:13.5px; margin-top:2px; line-height:1.4; }
+.planBtns { display:flex; gap:6px; flex-wrap:wrap; }
+.planEdit { border:2px solid var(--signal); border-radius:12px; padding:14px; margin-top:12px; background:#fff; }
+.planEdit .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.planCars { display:flex; flex-direction:column; gap:6px; margin:6px 0 12px; max-height:220px; overflow:auto; }
+.planCars label, .planCheck { display:flex; gap:9px; align-items:flex-start; font-size:15px; line-height:1.35; cursor:pointer; }
+.planCars input, .planCheck input { margin-top:3px; width:18px; height:18px; flex:none; }
+.planSign { border:1px solid var(--line); border-radius:12px; padding:14px; margin-top:14px; background:rgba(196,122,0,.06); }
+.planNote { color:var(--muted); font-size:13.5px; line-height:1.45; margin:8px 0 0; }
+.planErr { color:var(--warn); font-size:14px; margin:8px 0 0; }
+.planLog { margin-top:12px; font-size:13.5px; color:var(--muted); }
+.planLog summary { cursor:pointer; }
+.planLog li { margin:6px 0; line-height:1.4; }
+@media (max-width:520px) { .planEdit .two { grid-template-columns:1fr; } }

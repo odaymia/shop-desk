@@ -977,3 +977,11 @@ table.countPrint tfoot td { font-weight:700; border-top:2px solid #333; }
 .warrJob td { background:rgba(0,0,0,.03); }
 .warrJob label { display:flex; gap:8px; align-items:center; cursor:pointer; }
 table.lines .kindTag.warr { display:block; color:#15803d; font-weight:700; }
+
+/* fleet service plan: pre-authorized work due on this ticket's car, and the plan card on the Fleet page */
+.fleetPlanBox { border:2px solid #15803d; border-radius:12px; padding:12px 14px; background:rgba(21,128,61,.05); }
+.fleetPlanHead { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:8px; }
+.fleetPlanHead .muted { font-size:13px; }
+.fleetPlanRow { display:flex; gap:12px; justify-content:space-between; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+.fleetPlanRow .sub { display:block; font-size:12.5px; color:var(--muted); margin-top:2px; }
+.fleetPlanAct { display:flex; gap:10px; align-items:center; white-space:nowrap; font-variant-numeric:tabular-nums; }

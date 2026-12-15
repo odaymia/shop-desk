@@ -11,7 +11,9 @@ import { ConcernBuilder } from "./ConcernBuilder.jsx";
 import { FixBuilder } from "./FixBuilder.jsx";
 import { addFinding } from "../lib/findings.js";
 import { suggestedWork } from "../lib/repairs.js";
-import { needsReauth, complianceWarnings } from "../lib/compliance.js";
+import { needsReauth, complianceWarnings, isAuthorized } from "../lib/compliance.js";
+import { FleetPlanBanner } from "./FleetPlanBanner.jsx";
+import { isPreauthLine } from "../lib/fleetPlan.js";
 import { isFleet, fleetName, fleetDiscountLine } from "../lib/fleet.js";
 import { orderDepts, deptLabel, combinable, mergeTickets, isMaintenanceOnly, authorizationRequired, isQuickLube, lubeMenu, startStatus } from "../lib/departments.js";
 import { makeRevision, withRevision, revisionCount } from "../lib/revisions.js";
@@ -502,6 +504,30 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
     }));
     flash("Phone authorization recorded.");
   };
+  /* Work the fleet manager approved ahead of time on the service plan goes
+     on without a call. The approval is written under each line; here it is
+     also put on the ticket's own record, so the ticket doesn't ask for an
+     approval it already has: as added work when the customer had approved
+     a total, or as the ticket's authorization when everything on it is
+     plan work. Other work on the ticket still needs its own OK. */
+  const addPreauthorized = (lines, signer) => {
+    const at = Date.now();
+    const names = [...new Set(lines.map((l) => l.job))].join(", ");
+    update((d) => {
+      const next = { ...d, lines: [...d.lines, ...lines], history: [...(d.history || []), { at, what: `fleet service plan: ${names} added, pre-authorized by ${signer.name}` }] };
+      const total = orderTotals(next, cfg, customer).total;
+      const work = next.lines.filter((l) => l.kind === "part" || l.kind === "labor" || l.kind === "sublet");
+      if (d.authorizedTotal != null && isAuthorized(d)) {
+        next.reauths = [...(d.reauths || []), { method: "fleet-plan", name: signer.name, contact: signer.email || "", note: `Fleet service plan: ${names}`, at: signer.at || at, priorTotal: d.authorizedTotal || 0, newTotal: total }];
+        next.authorizedTotal = total;
+      } else if (!isAuthorized(d) && work.every(isPreauthLine)) {
+        next.auth = { method: "fleet-plan", name: signer.name, contact: signer.email || "", at: signer.at || at, total };
+        next.authorizedTotal = total;
+      }
+      return next;
+    });
+    flash(`Added, pre-authorized on the fleet plan: ${names}`);
+  };
   /* Record additional approval for work added after the first authorization. */
   const recordReauth = ({ name, contact, advisor, note }) => {
     const at = Date.now();
@@ -910,6 +936,7 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
                 : `Posted ${fmtDateTime(o.invoicedAt)}. Lines are locked, but you can still add a coupon. To change anything else, use Back to repair order, fix it, and post again — the number stays the same.`}
             </div>
           )}
+          <FleetPlanBanner shop={shop} cfg={cfg} order={o} customer={customer} vehicle={vehicle} spec={shopSpec} locked={locked} onAdd={addPreauthorized} />
           {!locked && needsReauth(o, t.total) && (
             <div className="warnBox reauthBox" style={{ marginBottom: 14 }}>
               <span>

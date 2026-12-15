@@ -43,5 +43,7 @@ export const BAYCHECK_PREFIX = "sd:baycheck:"; // the service checklist as the t
 export const bayCheckKey = (orderId) => BAYCHECK_PREFIX + orderId;
 export const BAYDONE_PREFIX = "sd:baydone:"; // "Work completed", tapped by the tech on a bay screen so the desk knows the car is ready
 export const bayDoneKey = (orderId) => BAYDONE_PREFIX + orderId;
+export const FLEETPLAN_PREFIX = "sd:fleetplan:"; // a fleet account's service plan, as the desk last knew it (the cloud's fleet_plans row is the manager's copy)
+export const fleetPlanKey = (customerId) => FLEETPLAN_PREFIX + customerId;
 export const PARTRETURN_PREFIX = "sd:partreturn:"; // a failed part going back to its supplier for credit: where it stands (src/lib/partReturns.js)
 export const partReturnKey = (orderId, lineId) => `${PARTRETURN_PREFIX}${orderId}:${lineId}`;

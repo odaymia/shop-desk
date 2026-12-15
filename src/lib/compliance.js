@@ -14,7 +14,7 @@ export function isHazmatFee(line) {
 
 /* How authorization was obtained, as it reads on the paperwork. */
 export function methodPhrase(method) {
-  return { "in-person": "in person", phone: "by phone", text: "by text message", electronic: "electronically", email: "by email" }[method] || String(method || "");
+  return { "in-person": "in person", phone: "by phone", text: "by text message", electronic: "electronically", email: "by email", "fleet-plan": "on the fleet service plan" }[method] || String(method || "");
 }
 
 /* The printable authorization-record sentence. `fmtWhen` formats the timestamp

@@ -409,6 +409,7 @@ export function useShop(cfg) {
     createOrder,
     setStatus,
     publishShop,
+    publishCustomer,
     publishAll,
     buildSite,
     publishSite,

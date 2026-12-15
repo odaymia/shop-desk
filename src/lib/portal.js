@@ -6,6 +6,7 @@ import { findSpec, oilChangeLines } from "./specs.js";
 import { checklistSummary } from "./checklist.js";
 import { vehicleReviewRows } from "./serviceReview.js";
 import { reviewReport, reviewForGarage } from "./serviceReviewReport.js";
+import { planMenu } from "./fleetPlan.js";
 
 const MONTH = 30.4 * 86400000;
 
@@ -50,6 +51,10 @@ export function portalPayload({ customer, vehicles, orders, specs, parts, cfg, j
   return {
     name: [customer.first, customer.last].filter(Boolean).join(" ") || customer.company || "",
     since: customer.createdAt || null,
+    /* a fleet account gets the fleet pages: its name and the services a
+       service plan can include. Its presence is also what lets the account's
+       login save a plan (supabase/fleet.sql). Discounts and notes stay out. */
+    ...(customer.fleet ? { fleet: { name: customer.company || [customer.first, customer.last].filter(Boolean).join(" "), poRequired: !!customer.fleet.poRequired, menu: planMenu(cfg) } } : {}),
     vehicles: vehs.map((v) => {
       const history = orders
         .filter((o) => o.vehicleId === v.id && o.status === "invoiced")

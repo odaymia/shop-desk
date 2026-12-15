@@ -3,7 +3,25 @@ import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../lib/cloudConfig.js";
 import { fmtMoney } from "../lib/invoice.js";
 import defaultLogo from "../assets/genie-logo.png";
+import { cleanPlan } from "../lib/fleetPlan.js";
+import { FleetOverview, FleetPlanSection, FleetReports } from "./FleetPortal.jsx";
 const logoOf = (shop) => (shop && shop.logo) || defaultLogo;
+
+/* Preview, opened from the shop's own computer ("Preview their portal" on
+   the Fleet page): shows one account's portal from data that computer put
+   in this browser's storage. Nothing is read from or written to the
+   database, so it needs no sign-in and can't show anyone else's records. */
+const PREVIEW_KEY = "sd:portalPreview";
+function readPreview() {
+  try {
+    if (!new URLSearchParams(window.location.search).has("preview")) return null;
+    const p = JSON.parse(window.localStorage.getItem(PREVIEW_KEY) || "null");
+    return p && p.row && p.row.data ? p : null;
+  } catch {
+    return null;
+  }
+}
+const PREVIEW = typeof window !== "undefined" ? readPreview() : null;
 
 /* The customer's side. Sign in with a link to your email, see your cars,
    what's due, what was done, and the shop's prices. Reads two tables the
@@ -53,6 +71,17 @@ export default function Portal() {
     })();
   }, [user]);
 
+  if (PREVIEW)
+    return (
+      <div className="root">
+        <div className={`pt ${PREVIEW.row.data.fleet ? "wide" : ""}`}>
+          <div className="ptPreview">
+            <b>Preview.</b> This is what {PREVIEW.row.data.name || "the customer"} sees after signing in. Opened from the shop's computer; nothing here is saved.
+          </div>
+          <ShopSection rows={[PREVIEW.row]} shop={PREVIEW.shop} user={{ email: PREVIEW.email || "" }} preview={PREVIEW} />
+        </div>
+      </div>
+    );
   if (!supabase) return <div className="root pt">This portal isn't connected to a shop yet.</div>;
   if (user === undefined) return <div className="root pt" />;
   if (!user) return <Login onErr={setErr} err={err} />;
@@ -60,7 +89,7 @@ export default function Portal() {
 
   return (
     <div className="root">
-      <div className="pt">
+      <div className={`pt ${rows.some((r) => r.data && r.data.fleet) ? "wide" : ""}`}>
         {rows.length === 0 && (
           <div className="ptCard">
             <h2>Nothing here yet</h2>
@@ -240,27 +269,54 @@ function NewPassword({ onDone }) {
 
 /* One garage per shop: every customer record carrying this email is
    folded into a single list of cars. */
-function ShopSection({ rows, shop, user }) {
+function ShopSection({ rows, shop, user, preview }) {
   const shopId = rows[0].shop_id;
   const [hidden, setHidden] = useState([]); // vehicle ids the customer asked to drop
+  /* a fleet account: its manager gets the fleet pages and the service plan */
+  const fleetRow = rows.find((r) => r.data && r.data.fleet) || null;
+  const fleet = fleetRow ? fleetRow.data.fleet : null;
+  const [plan, setPlan] = useState(() => cleanPlan(preview ? preview.plan : null));
+  const [planErr, setPlanErr] = useState("");
+  const fleetCustomerId = fleetRow ? fleetRow.customer_id : null;
   useEffect(() => {
+    if (!fleetCustomerId || preview) return;
+    supabase
+      .from("fleet_plans")
+      .select("data")
+      .eq("shop_id", shopId)
+      .eq("customer_id", fleetCustomerId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error) return setPlanErr("The service plan isn't switched on for this shop yet. Please ask the shop to finish setting it up.");
+        setPlan(cleanPlan(data ? data.data : null));
+      });
+  }, [shopId, fleetCustomerId, preview]);
+  const savePlan = async (signed) => {
+    if (!preview) {
+      const { error } = await supabase.from("fleet_plans").upsert({ shop_id: shopId, customer_id: fleetCustomerId, email: String(user.email || "").trim().toLowerCase(), data: signed });
+      if (error) throw new Error("That didn't save. Check your connection and try again, or call the shop.");
+    }
+    setPlan(cleanPlan(signed));
+  };
+  useEffect(() => {
+    if (preview) return;
     supabase
       .from("portal_requests")
       .select("vehicle_id")
       .eq("shop_id", shopId)
       .then(({ data }) => setHidden((data || []).map((r) => r.vehicle_id).filter(Boolean)));
-  }, [shopId]);
+  }, [shopId, preview]);
   const all = rows.flatMap((r) => ((r.data && r.data.vehicles) || []).map((x) => ({ ...x, customerId: r.customer_id })));
   const vehs = all.filter((x) => !hidden.includes(x.id));
   const names = [...new Set(rows.map((r) => r.data && r.data.name).filter(Boolean))];
   const d = { name: names.length === 1 ? names[0] : "" };
   const [carId, setCarId] = useState("");
-  const [section, setSection] = useState("due");
+  const [section, setSection] = useState(fleet ? "fleet" : "due");
   const [dropping, setDropping] = useState(false);
   const v = vehs.find((x) => x.id === carId) || vehs[0];
 
   const drop = async (kind) => {
-    if (!v) return;
+    if (!v || preview) return;
     const { error } = await supabase.from("portal_requests").insert({
       shop_id: shopId,
       customer_id: v.customerId,
@@ -273,7 +329,15 @@ function ShopSection({ rows, shop, user }) {
     setCarId("");
     setDropping(false);
   };
+  const fleetVehs = fleetRow ? vehs.filter((x) => x.customerId === fleetRow.customer_id) : [];
   const sections = [
+    ...(fleet
+      ? [
+          ["fleet", "Fleet overview"],
+          ["plan", "Service plan"],
+          ["reports", "Reports"],
+        ]
+      : []),
     ["due", "Recommended services"],
     ["receipts", "My receipts"],
     ["call", "Call / Directions"],
@@ -284,10 +348,31 @@ function ShopSection({ rows, shop, user }) {
       <div className="ptHead">
         <img src={logoOf(shop)} alt="" />
         <h1>{shop ? shop.name : "Your shop"}</h1>
-        <p>{d.name ? `Welcome back, ${d.name.split(" ")[0]}` : ""}</p>
+        <p>{fleet ? fleet.name || d.name : d.name ? `Welcome back, ${d.name.split(" ")[0]}` : ""}</p>
       </div>
 
-      <div className="ptCard ptPick">
+      <div className={`ptTabs ${fleet ? "row" : ""}`} style={fleet ? undefined : { display: "none" }}>
+        {sections.map(([k, label]) => (
+          <button key={k} className={`btn ${section === k ? "primary" : ""}`} onClick={() => setSection(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {section === "fleet" && fleet && (
+        <FleetOverview
+          vehs={fleetVehs}
+          plan={plan}
+          menu={fleet.menu || []}
+          onOpenCar={(id, where) => {
+            setCarId(id);
+            setSection(where);
+          }}
+        />
+      )}
+      {section === "plan" && fleet && <FleetPlanSection vehs={fleetVehs} plan={plan} menu={fleet.menu || []} shop={shop} user={user} onSave={savePlan} planErr={planErr} preview={!!preview} />}
+      {section === "reports" && fleet && <FleetReports vehs={fleetVehs} fleetName={fleet.name} />}
+
+      <div className="ptCard ptPick" style={["fleet", "plan", "reports"].includes(section) ? { display: "none" } : undefined}>
         <label className="fld" style={{ margin: 0 }}>
           <span>My cars</span>
           {vehs.length ? (
@@ -330,7 +415,7 @@ function ShopSection({ rows, shop, user }) {
         )}
       </div>
 
-      <div className="ptTabs">
+      <div className="ptTabs" style={fleet ? { display: "none" } : undefined}>
         {sections.map(([k, label]) => (
           <button key={k} className={`btn ${section === k ? "primary" : ""}`} onClick={() => setSection(k)}>
             {label}
