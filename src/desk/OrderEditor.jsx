@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Modal, Field, Text, Num, Money, fmtDate, fmtDateTime, fmtPhone, toNum } from "./ui.jsx";
+import { Modal, Field, Text, Num, Money, fmtDate, fmtDateTime, fmtTime, fmtPhone, toNum } from "./ui.jsx";
 import { CustomerForm, CustomerPicker, VehicleForm } from "./forms.jsx";
 import { PartPicker, JobPicker } from "./pickers.jsx";
 import { ConfirmDelete } from "./Orders.jsx";
@@ -98,7 +98,7 @@ function menuPartCat(m) {
    moment after you stop typing. Once posted, the lines lock; only
    payments can change. */
 
-export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay = false }) {
+export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay = false, bayDone }) {
   const order = shop.orders[orderId];
   const [draft, setDraft] = useState(order);
   const draftRef = useRef(order);
@@ -691,6 +691,11 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
         <h1>{quick && o.status === STATUS.open ? `Oil change #${o.number}` : orderTitle(o)}</h1>
         <span className={`st ${o.status}`}>{quick && o.status === STATUS.open ? "In service" : statusLabel(o.status)}</span>
         {o.status === STATUS.invoiced && (owesBalance(o, t) ? <span className="st due">Balance due</span> : <span className="st paid">Paid</span>)}
+        {bayDone && bayDone[o.id] && bayDone[o.id].done && (
+          <span className="st ready" title="The tech marked the work completed on the bay screen">
+            ✓ Work completed · {fmtTime(bayDone[o.id].at)}
+          </span>
+        )}
         <div className="grow" />
         <div className="tkActions">
           {!locked && !customer && (

@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cloud, sGet } from "../storage/index.js";
 import { bayReqKey } from "../lib/keys.js";
 import { bayCard } from "../lib/bay.js";
 import { vehicleName } from "./useShop.js";
-import { fmtDate } from "./ui.jsx";
+import { fmtDate, fmtTime } from "./ui.jsx";
 import defaultLogo from "../assets/genie-logo.png";
 import { useAwake } from "./kiosk.js";
 import { BayChecklist, useBayChecklist, pruneBayChecklists } from "./BayChecklist.jsx";
+import { markWorkDone } from "./bayDone.js";
+import { isWorkDone } from "../lib/bayDone.js";
 
 /* The shop-floor bay screen. A tablet by the bays runs this and shows — in
    big letters — the work on whatever car the front desk sent. One screen can
@@ -43,7 +45,7 @@ const writeBays = (ids) => {
   }
 };
 
-export function BayDisplay({ shop, cfg, locked, onLock }) {
+export function BayDisplay({ shop, cfg, locked, onLock, bayDone }) {
   const bays = cfg.bays || [];
   useAwake(true); // a bay screen nobody touches must not go dark
   const [chosenIds, setChosenIds] = useState(readBays);
@@ -165,18 +167,18 @@ export function BayDisplay({ shop, cfg, locked, onLock }) {
       {multi ? (
         <div className="bayGrid">
           {chosenBays.map((b) => (
-            <BayPanel key={b.id} bay={b} shop={shop} order={orderFor(b)} cfg={cfg} compact />
+            <BayPanel key={b.id} bay={b} shop={shop} order={orderFor(b)} cfg={cfg} bayDone={bayDone} compact />
           ))}
         </div>
       ) : (
-        <BayPanel bay={chosenBays[0]} shop={shop} order={orderFor(chosenBays[0])} cfg={cfg} />
+        <BayPanel bay={chosenBays[0]} shop={shop} order={orderFor(chosenBays[0])} cfg={cfg} bayDone={bayDone} />
       )}
     </div>
   );
 }
 
 /* One bay's card — full-screen on its own, or a tile in the grid (compact). */
-function BayPanel({ bay, shop, order, compact, cfg }) {
+function BayPanel({ bay, shop, order, compact, cfg, bayDone }) {
   const vehicleId = order ? order.vehicleId : null;
   const priorOrders = useMemo(() => {
     if (!vehicleId) return [];
@@ -193,6 +195,17 @@ function BayPanel({ bay, shop, order, compact, cfg }) {
   useEffect(() => setFilling(false), [orderId]);
   const vehTitle = `${veh ? vehicleName(veh) : "Vehicle"}${veh && veh.plate ? ` · ${veh.plate}` : ""}`;
   const checkDone = check.progress.total > 0 && check.progress.done === check.progress.total;
+  /* "Work completed": tells the front desk the car is ready. Its own record,
+     never a change to the ticket. A second tap takes it back, but not within
+     a couple of seconds, so a double tap doesn't undo itself. */
+  const doneRec = order && bayDone ? bayDone[order.id] : null;
+  const workDone = isWorkDone(doneRec, order);
+  const lastTap = useRef(0);
+  const tapDone = () => {
+    if (!order || Date.now() - lastTap.current < 2000) return;
+    lastTap.current = Date.now();
+    markWorkDone(order, { bayId: bay.id, done: !workDone, prev: doneRec });
+  };
 
   if (order && card && check.view && filling && !compact)
     return (
@@ -253,6 +266,18 @@ function BayPanel({ bay, shop, order, compact, cfg }) {
               </ul>
             </div>
           )}
+          {compact
+            ? workDone && <div className="bayDoneLine">✓ Work completed · {fmtTime(doneRec.at)}</div>
+            : (
+              <button className={`bayDone ${workDone ? "on" : ""}`} onClick={tapDone}>
+                <span>{workDone ? "✓ Work completed" : "Work completed"}</span>
+                <b>
+                  {workDone
+                    ? `The front desk was told at ${fmtTime(doneRec.at)}. Tap to take it back.`
+                    : `Tap when the car is ready, so the front desk can check the customer out.${check.view && !checkDone ? ` Checklist: ${check.progress.done} of ${check.progress.total} checked.` : ""}`}
+                </b>
+              </button>
+            )}
           {card.visits.length > 0 && (
             <div className="bayHist">
               <div className="bayLabel">Service history · last {card.visits.length}</div>

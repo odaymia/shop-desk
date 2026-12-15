@@ -18,7 +18,7 @@ const LIMIT = 400; // render a page at a time; the search box reaches the rest
 /* All tickets, or one department's (dept = "oil" | "tires" | "mech"): a
    department page is that department's own ticket book. A ticket with work
    from several departments shows in each, marked with the others. */
-export function Orders({ shop, cfg, nav, onNew, flash, dept = null }) {
+export function Orders({ shop, cfg, nav, onNew, flash, dept = null, bayDone }) {
   const D = dept ? DEPTS.find((d) => d.id === dept) : null;
   const [filter, setFilter] = useState("open");
   const [q, setQ] = useState("");
@@ -162,6 +162,11 @@ export function Orders({ shop, cfg, nav, onNew, flash, dept = null }) {
                 <tr key={o.id} className="row" onClick={() => nav.openOrder(o.id)}>
                   <td>
                     <strong>#{o.number}</strong> <span className={`st ${o.status}`}>{statusLabel(o.status)}</span>
+                    {bayDone && bayDone[o.id] && bayDone[o.id].done && o.status !== "void" && !(o.status === "invoiced" && !owesBalance(o, t)) && (
+                      <span className="st ready" title="The tech marked the work completed on the bay screen" style={{ marginLeft: 6 }}>
+                        ✓ Car ready
+                      </span>
+                    )}
                     {dup && <span className="sub" style={{ color: "var(--warn)" }}>Duplicate number — two devices made tickets offline</span>}
                   </td>
                   <td className="muted">{fmtDate(o.invoicedAt || o.createdAt)}</td>

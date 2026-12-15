@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import "./desk.css";
-import { useShop } from "./useShop.js";
+import { useShop, vehicleName } from "./useShop.js";
+import { useBayDone } from "./bayDone.js";
+import { newlyDone } from "../lib/bayDone.js";
 import { Orders } from "./Orders.jsx";
 import { OrderEditor } from "./OrderEditor.jsx";
 import { Customers } from "./Customers.jsx";
@@ -202,6 +204,26 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
     const v = lsGet("sd:kioskLock");
     return v === "bay" ? "bay" : v === "1" ? "sign" : "";
   });
+
+  /* "Work completed" from the bays: one map for the lists and the bay
+     screens, and a notice on this desk when a tech marks a car ready (not on
+     a screen that is itself showing the bays). */
+  const bayDone = useBayDone();
+  const doneSeen = useRef(null);
+  useEffect(() => {
+    if (!shop.loaded) return;
+    const fresh = doneSeen.current ? newlyDone(bayDone, doneSeen.current, Date.now()) : [];
+    doneSeen.current = Object.fromEntries(Object.values(bayDone).map((r) => [r.orderId, r.at]));
+    if (locked || page === "baydisplay") return;
+    for (const r of fresh) {
+      const o = shop.orders[r.orderId];
+      if (!o) continue;
+      const bay = (cfg.bays || []).find((b) => b.id === r.bayId);
+      const v = shop.vehicles[o.vehicleId];
+      flash(`${bay ? bay.name + ": " : ""}work completed on #${o.number}${v ? " · " + vehicleName(v) : ""}. Ready to check out.`, "in");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bayDone, shop.loaded]);
   const [unlocking, setUnlocking] = useState(false);
   useKioskScreen(locked === "bay");
   const employees = roster.filter((e) => e.active !== false);
@@ -318,7 +340,7 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
   if (locked === "bay") {
     return (
       <div className="kiosk kioskBay">
-        <BayDisplay shop={shop} cfg={cfg} locked />
+        <BayDisplay shop={shop} cfg={cfg} bayDone={bayDone} locked />
         <button className="kioskExit" onClick={() => setUnlocking(true)} title="Staff: unlock">
           🔒
         </button>
@@ -405,11 +427,11 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
           )}
           {ticketPage &&
             (orderId ? (
-              <OrderEditor key={orderId} orderId={orderId} shop={shop} cfg={cfg} employees={employees} nav={nav} flash={flash} autoPay={autoPay} />
+              <OrderEditor key={orderId} orderId={orderId} shop={shop} cfg={cfg} employees={employees} nav={nav} flash={flash} autoPay={autoPay} bayDone={bayDone} />
             ) : page === "cashier" ? (
-              <Cashier shop={shop} cfg={cfg} nav={nav} />
+              <Cashier shop={shop} cfg={cfg} nav={nav} bayDone={bayDone} />
             ) : (
-              <Orders key={page} shop={shop} cfg={cfg} nav={nav} onNew={newTicket} flash={flash} dept={page.startsWith("dept:") ? page.slice(5) : null} />
+              <Orders key={page} shop={shop} cfg={cfg} nav={nav} onNew={newTicket} flash={flash} dept={page.startsWith("dept:") ? page.slice(5) : null} bayDone={bayDone} />
             ))}
           {page === "customers" && (
             <Customers shop={shop} cfg={cfg} nav={nav} flash={flash} customerId={customerId} onNew={newTicket} />
@@ -428,7 +450,7 @@ export function Desk({ cfg, saveCfg, roster, saveRoster, flash }) {
           {page === "reports" && <Reports shop={shop} cfg={cfg} employees={roster} nav={nav} />}
           {page === "analytics" && <Analytics shop={shop} cfg={cfg} nav={nav} flash={flash} />}
           {page === "signpad" && <SignatureStation shop={shop} cfg={cfg} flash={flash} onLock={() => lockKiosk("sign")} />}
-          {page === "baydisplay" && <BayDisplay shop={shop} cfg={cfg} onLock={() => lockKiosk("bay")} />}
+          {page === "baydisplay" && <BayDisplay shop={shop} cfg={cfg} bayDone={bayDone} onLock={() => lockKiosk("bay")} />}
           {page === "settings" && (
             <DeskSettings
               cfg={cfg}

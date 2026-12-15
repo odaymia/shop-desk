@@ -70,6 +70,7 @@ table.dk td .sub { display:block; font-size:12px; color:var(--muted); margin-top
 .st.invoiced { color:var(--live); border-color:rgba(46,139,87,.4); background:rgba(46,139,87,.07); }
 .st.void { color:var(--warn); border-color:rgba(198,40,40,.4); }
 .st.due { color:var(--warn); border-color:rgba(198,40,40,.4); background:rgba(198,40,40,.06); }
+.st.ready { color:#fff; border-color:#15803d; background:#15803d; font-weight:700; }
 .st.paid { color:var(--live); border-color:rgba(46,139,87,.4); background:rgba(46,139,87,.07); }
 
 /* cards */
@@ -187,18 +188,18 @@ textarea.ta:focus { outline:2px solid var(--signal); outline-offset:1px; }
 .commRow select { width:96px; }
 .pkgCommLabel { display:block; font-size:12px; font-weight:600; color:var(--muted); margin:2px 0 6px; }
 
-/* shop-floor bay display */
-.bayScreen { min-height:100vh; display:flex; flex-direction:column; background:#0f172a; color:#fff; }
-.bayTop { display:flex; align-items:center; justify-content:space-between; padding:12px 24px; background:#111827; border-bottom:1px solid #1f2937; }
+/* shop-floor bay display: white, with dark heavy type, so it reads in a bright bay with the door open */
+.bayScreen { min-height:100vh; display:flex; flex-direction:column; background:#fff; color:#0f172a; }
+.bayTop { display:flex; align-items:center; justify-content:space-between; padding:12px 24px; background:#f1f5f9; border-bottom:1px solid #cbd5e1; }
 .bayTop .bayName { font-size:24px; font-weight:800; letter-spacing:.02em; }
-.bayTop .linkish { color:#93c5fd; text-decoration:underline; background:none; border:none; cursor:pointer; font-size:15px; }
+.bayTop .linkish { color:#1d4ed8; text-decoration:underline; background:none; border:none; cursor:pointer; font-size:15px; }
 .bayTopBtns { display:flex; gap:22px; align-items:center; }
 /* locked on a bay tablet: the whole screen, edge to edge, and nothing to drag, pinch or select */
-.kiosk.kioskBay { background:#0f172a; overscroll-behavior:none; touch-action:pan-y; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.kiosk.kioskBay { background:#fff; overscroll-behavior:none; touch-action:pan-y; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .kiosk.kioskBay .bayScreen { min-height:100vh; min-height:100dvh; box-sizing:border-box; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.kiosk.kioskBay .deskBody { background:#0f172a; color:#fff; }
-.kiosk.kioskBay .kioskExit { background:#1f2937; border-color:#374151; opacity:.35; }
-.bayIdle { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center; padding:48px 24px; color:#cbd5e1; min-height:60vh; }
+.kiosk.kioskBay .deskBody { background:#fff; color:#0f172a; }
+.kiosk.kioskBay .kioskExit { background:#e2e8f0; border-color:#94a3b8; opacity:.35; }
+.bayIdle { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center; padding:48px 24px; color:#334155; min-height:60vh; }
 .bayIdle img { max-width:240px; opacity:.85; }
 .bayIdle p { font-size:26px; max-width:640px; }
 .bayPick { padding:48px 24px; }
@@ -206,70 +207,76 @@ textarea.ta:focus { outline:2px solid var(--signal); outline-offset:1px; }
 .bayPickGrid { display:flex; flex-wrap:wrap; gap:14px; margin-top:20px; }
 .bayPickGrid .btn { min-width:180px; font-size:20px; }
 .bayCar { flex:1; padding:24px 28px 40px; display:flex; flex-direction:column; gap:24px; }
-.bayVeh { font-size:30px; font-weight:800; color:#e2e8f0; }
+.bayVeh { font-size:30px; font-weight:800; color:#0f172a; }
 .bayMiles { display:flex; align-items:baseline; gap:10px; margin-top:-8px; }
-.bayMiles span { font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:#93c5fd; }
-.bayMiles b { font-size:26px; font-weight:900; color:#fff; font-variant-numeric:tabular-nums; }
+.bayMiles span { font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:#1d4ed8; }
+.bayMiles b { font-size:26px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums; }
 .bayPanel.compact .bayMiles b { font-size:20px; }
 .bayPanel.compact .bayMiles span { font-size:12px; }
-.bayLabel { font-size:16px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#7dd3fc; margin-bottom:6px; }
-.bayOil { background:#0b2447; border:2px solid #1d4ed8; border-radius:14px; padding:20px 24px; }
-.bayBig { font-size:clamp(40px, 9vw, 96px); font-weight:900; line-height:1.02; color:#fff; }
+.bayLabel { font-size:16px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#1d4ed8; margin-bottom:6px; }
+.bayOil { background:#eff6ff; border:2px solid #1d4ed8; border-radius:14px; padding:20px 24px; }
+.bayBig { font-size:clamp(40px, 9vw, 96px); font-weight:900; line-height:1.02; color:#0f172a; }
 .bayOilStats { display:flex; flex-wrap:wrap; gap:16px 40px; margin-top:18px; }
 .bayStat { display:flex; flex-direction:column; }
-.bayStat span { font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:#93c5fd; }
-.bayStat b { font-size:clamp(30px, 6vw, 64px); font-weight:900; color:#fff; line-height:1.05; }
-.baySvc .bayLabel { color:#cbd5e1; }
+.bayStat span { font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:#1d4ed8; }
+.bayStat b { font-size:clamp(30px, 6vw, 64px); font-weight:900; color:#0f172a; line-height:1.05; }
+.baySvc .bayLabel { color:#334155; }
 .baySvc ul { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:6px; }
-.baySvc li { font-size:26px; font-weight:700; color:#e2e8f0; }
+.baySvc li { font-size:26px; font-weight:700; color:#0f172a; }
 .bayHist { margin-top:4px; }
 .bayHistTbl { width:100%; border-collapse:collapse; }
-.bayHistTbl td { padding:8px 0; border-top:1px solid #1f2937; font-size:20px; color:#cbd5e1; vertical-align:top; }
+.bayHistTbl td { padding:8px 0; border-top:1px solid #cbd5e1; font-size:20px; color:#334155; vertical-align:top; }
 .bayHistTbl tr:first-child td { border-top:none; }
-.bayHistTbl .bayHistDate { white-space:nowrap; width:120px; color:#e2e8f0; font-weight:700; }
+.bayHistTbl .bayHistDate { white-space:nowrap; width:120px; color:#0f172a; font-weight:700; }
 .bayHistTbl .bayHistMiles { white-space:nowrap; width:120px; text-align:right; font-variant-numeric:tabular-nums; padding-right:18px; }
-.bayHistTbl .bayHistCodes { font-weight:800; color:#7dd3fc; letter-spacing:.02em; }
+.bayHistTbl .bayHistCodes { font-weight:800; color:#1d4ed8; letter-spacing:.02em; }
+/* "Work completed": the tech tells the front desk the car is ready */
+.bayDone { display:flex; flex-direction:column; align-items:center; gap:4px; width:100%; min-height:96px; margin-top:8px; padding:16px 22px; border-radius:16px; border:3px solid #15803d; background:#15803d; color:#fff; cursor:pointer; }
+.bayDone span { font-size:clamp(28px, 5vw, 44px); font-weight:900; }
+.bayDone b { font-size:18px; font-weight:600; }
+.bayDone.on { background:#dcfce7; color:#14532d; }
+.bayDoneLine { font-size:17px; font-weight:900; color:#15803d; }
 /* several bays side by side on one screen */
 /* the service checklist on a bay screen: big touch rows, an answer per tap */
-.bayCheckOpen { display:flex; flex-direction:column; align-items:flex-start; gap:4px; width:100%; text-align:left; background:#3b2f0b; border:2px solid #f59e0b; border-radius:14px; padding:16px 22px; color:#fff; cursor:pointer; }
+.bayCheckOpen { display:flex; flex-direction:column; align-items:flex-start; gap:4px; width:100%; text-align:left; background:#fef3c7; border:2px solid #d97706; border-radius:14px; padding:16px 22px; color:#0f172a; cursor:pointer; }
 .bayCheckOpen span { font-size:28px; font-weight:900; }
-.bayCheckOpen b { font-size:18px; font-weight:600; color:#fde68a; }
-.bayCheckOpen.done { background:#0b3b24; border-color:#22c55e; }
-.bayCheckOpen.done b { color:#bbf7d0; }
-.bayCheckLine { font-size:16px; font-weight:800; color:#fde68a; }
-.bayCheckLine.done { color:#86efac; }
+.bayCheckOpen b { font-size:18px; font-weight:600; color:#92400e; }
+.bayCheckOpen.done { background:#dcfce7; border-color:#16a34a; }
+.bayCheckOpen.done b { color:#166534; }
+.bayCheckLine { font-size:16px; font-weight:800; color:#92400e; }
+.bayCheckLine.done { color:#15803d; }
 .bayCheck { flex:1; display:flex; flex-direction:column; gap:14px; padding:18px 22px 40px; }
-.bayCheckHead { display:flex; align-items:center; gap:18px; flex-wrap:wrap; position:sticky; top:0; z-index:2; background:#0f172a; padding:6px 0 10px; border-bottom:1px solid #1f2937; }
+.bayCheckHead { display:flex; align-items:center; gap:18px; flex-wrap:wrap; position:sticky; top:0; z-index:2; background:#fff; padding:6px 0 10px; border-bottom:1px solid #cbd5e1; }
 .bayCheckTitle { flex:1; min-width:220px; }
 .bayCheckTitle .bayVeh { font-size:24px; }
-.bayCheckCount { font-size:20px; font-weight:800; color:#fde68a; font-variant-numeric:tabular-nums; }
-.bayCheckCount.done { color:#86efac; }
-.bayCheckBack, .bayCheckRest { min-height:56px; padding:0 22px; border-radius:12px; border:2px solid #475569; background:#1e293b; color:#fff; font-size:19px; font-weight:800; cursor:pointer; }
-.bayCheckRest { border-color:#f59e0b; background:#3b2f0b; }
-.bayCheckNote { margin:0; color:#cbd5e1; font-size:16px; }
+.bayCheckCount { font-size:20px; font-weight:800; color:#92400e; font-variant-numeric:tabular-nums; }
+.bayCheckCount.done { color:#15803d; }
+.bayCheckBack, .bayCheckRest { min-height:56px; padding:0 22px; border-radius:12px; border:2px solid #64748b; background:#f1f5f9; color:#0f172a; font-size:19px; font-weight:800; cursor:pointer; }
+.bayCheckRest { border-color:#d97706; background:#fef3c7; }
+.bayCheckNote { margin:0; color:#334155; font-size:16px; }
 .bayCheckRows { display:flex; flex-direction:column; gap:8px; }
-.bayCheckRow { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:12px 14px; border-radius:12px; background:#111c33; border:1px solid #1f2937; border-left:6px solid #475569; }
-.bayCheckRow.checked { border-left-color:#22c55e; }
-.bayCheckLabel { flex:1 1 220px; font-size:21px; font-weight:800; color:#e2e8f0; display:flex; align-items:center; gap:10px; }
-.bayCheckTick { display:inline-flex; width:26px; height:26px; flex:none; align-items:center; justify-content:center; border-radius:50%; border:2px solid #475569; color:#0f172a; font-size:16px; font-weight:900; }
-.bayCheckRow.checked .bayCheckTick { background:#22c55e; border-color:#22c55e; }
+.bayCheckRow { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:12px 14px; border-radius:12px; background:#fff; border:1px solid #cbd5e1; border-left:6px solid #64748b; }
+.bayCheckRow.checked { border-left-color:#16a34a; }
+.bayCheckLabel { flex:1 1 220px; font-size:21px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:10px; }
+.bayCheckTick { display:inline-flex; width:26px; height:26px; flex:none; align-items:center; justify-content:center; border-radius:50%; border:2px solid #64748b; color:#fff; font-size:16px; font-weight:900; }
+.bayCheckRow.checked .bayCheckTick { background:#16a34a; border-color:#16a34a; }
 .bayCheckAns { flex:3 1 380px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-.bayOpt { min-height:54px; min-width:64px; padding:0 16px; border-radius:10px; border:2px solid #334155; background:#1e293b; color:#e2e8f0; font-size:18px; font-weight:700; cursor:pointer; }
+.bayOpt { min-height:54px; min-width:64px; padding:0 16px; border-radius:10px; border:2px solid #94a3b8; background:#f1f5f9; color:#0f172a; font-size:18px; font-weight:700; cursor:pointer; }
 .bayOpt.num { min-width:54px; padding:0 8px; font-variant-numeric:tabular-nums; }
-.bayOpt.shown { border-color:#94a3b8; border-style:dashed; color:#fff; }
-.bayOpt.on { background:#15803d; border-color:#22c55e; color:#fff; }
-.bayOpt.rec.on { background:#b45309; border-color:#f59e0b; }
+.bayOpt.shown { border-color:#334155; border-style:dashed; color:#0f172a; }
+.bayOpt.on { background:#15803d; border-color:#16a34a; color:#fff; }
+.bayOpt.rec.on { background:#b45309; border-color:#d97706; }
 .bayOpt.locked { display:inline-flex; align-items:center; cursor:default; }
 .bayOpt:disabled { opacity:.55; cursor:default; }
-.bayCheckUnit { color:#94a3b8; font-size:16px; }
+.bayCheckUnit { color:#475569; font-size:16px; }
 .bayPsi { display:inline-flex; align-items:center; gap:8px; margin-right:10px; }
-.bayPsi b { min-width:44px; text-align:center; font-size:26px; font-weight:900; color:#fff; font-variant-numeric:tabular-nums; }
-.bayPsiLabel { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:#93c5fd; }
-.bayCheckInput { flex:1 1 200px; min-height:54px; border-radius:10px; border:2px solid #334155; background:#0b1220; color:#fff; font-size:20px; padding:0 14px; -webkit-user-select:text; user-select:text; }
+.bayPsi b { min-width:44px; text-align:center; font-size:26px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums; }
+.bayPsiLabel { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:#1d4ed8; }
+.bayCheckInput { flex:1 1 200px; min-height:54px; border-radius:10px; border:2px solid #94a3b8; background:#fff; color:#0f172a; font-size:20px; padding:0 14px; -webkit-user-select:text; user-select:text; }
 .bayCheckFoot { display:flex; flex-wrap:wrap; gap:12px; margin-top:6px; }
 .bayGrid { flex:1; display:grid; gap:16px; padding:16px; align-content:start; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); overflow:auto; }
-.bayPanel.compact { background:#111c33; border:1px solid #1f2937; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; min-height:220px; }
-.bayPanelName { font-size:20px; font-weight:800; letter-spacing:.04em; color:#93c5fd; text-transform:uppercase; margin-bottom:12px; }
+.bayPanel.compact { background:#fff; border:1px solid #cbd5e1; border-radius:16px; padding:16px 18px; display:flex; flex-direction:column; min-height:220px; }
+.bayPanelName { font-size:20px; font-weight:800; letter-spacing:.04em; color:#1d4ed8; text-transform:uppercase; margin-bottom:12px; }
 .bayPanel.compact .bayCar { flex:1; padding:0; gap:14px; }
 .bayPanel.compact .bayVeh { font-size:22px; }
 .bayPanel.compact .bayOil { padding:14px 16px; }

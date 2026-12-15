@@ -4,6 +4,7 @@ import { customerName, vehicleName, searchText, isLive } from "./useShop.js";
 import { orderTotals, owesBalance, STATUS } from "../lib/invoice.js";
 import { workSummary } from "./Customers.jsx";
 import { DeptTags } from "./Orders.jsx";
+import { readyFirst, isWorkDone } from "../lib/bayDone.js";
 
 /* Posted invoices that still owe money, oldest first — what the cashier
    collects. Imported history can't owe a balance, so it's skipped without
@@ -26,16 +27,22 @@ export function dueOrders(shop, cfg) {
 
 /* The cashier's screen: every invoice waiting on payment, with a Take
    payment button that opens the ticket straight to the payment window. */
-export function Cashier({ shop, cfg, nav }) {
+export function Cashier({ shop, cfg, nav, bayDone }) {
   const [q, setQ] = useState("");
   const all = dueOrders(shop, cfg);
   const rows = useMemo(
     () =>
-      all
-        .map((r) => ({ ...r, v: shop.vehicles[r.o.vehicleId] }))
-        .filter(({ o, c, v }) => searchText(q, `#${o.number}`, String(o.number), customerName(c), c && c.phone, vehicleName(v), v && v.plate)),
-    [all, q, shop.vehicles]
+      /* cars the bay has marked "Work completed" come first: those are the
+         customers ready to be checked out */
+      readyFirst(
+        all
+          .map((r) => ({ ...r, v: shop.vehicles[r.o.vehicleId] }))
+          .filter(({ o, c, v }) => searchText(q, `#${o.number}`, String(o.number), customerName(c), c && c.phone, vehicleName(v), v && v.plate)),
+        bayDone
+      ),
+    [all, q, shop.vehicles, bayDone]
   );
+  const readyCount = all.filter((r) => isWorkDone((bayDone || {})[r.o.id], r.o)).length;
   const owed = all.reduce((n, r) => n + r.t.balance, 0);
   const startOfDay = new Date().setHours(0, 0, 0, 0);
 
@@ -46,7 +53,7 @@ export function Cashier({ shop, cfg, nav }) {
         <span className="muted" style={{ fontVariantNumeric: "tabular-nums" }}>
           {all.length ? (
             <>
-              {all.length} waiting · <Money v={owed} /> to collect
+              {all.length} waiting{readyCount ? ` · ${readyCount} car${readyCount === 1 ? "" : "s"} ready` : ""} · <Money v={owed} /> to collect
             </>
           ) : (
             "Nothing waiting"
@@ -81,6 +88,11 @@ export function Cashier({ shop, cfg, nav }) {
                 <tr key={o.id} className="row" onClick={() => nav.openOrder(o.id, { pay: true })}>
                   <td>
                     <strong>#{o.number}</strong>
+                    {isWorkDone((bayDone || {})[o.id], o) && (
+                      <span className="st ready" title="The tech marked the work completed on the bay screen" style={{ marginLeft: 6 }}>
+                        ✓ Car ready · {fmtTime(bayDone[o.id].at)}
+                      </span>
+                    )}
                   </td>
                   <td className="muted">{(o.invoicedAt || 0) >= startOfDay ? fmtTime(o.invoicedAt) : fmtDate(o.invoicedAt)}</td>
                   <td>{customerName(c)}</td>
