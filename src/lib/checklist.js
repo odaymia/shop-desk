@@ -31,7 +31,7 @@ export const DEFAULT_CHECKLIST = [
   { id: "coolant", label: "Radiator fluid", kind: "choice", options: ["Level OK", "Added", "Replaced", "Recommend", "Can't check", "At your request"], value: "Level OK", auto: "coolant flush | radiator flush | coolant service | antifreeze", recommendPrice: 130, recommendLabel: "Coolant flush and fill" },
   { id: "washer", label: "Windshield wash fluid", kind: "choice", options: ["Added", "Full", "Can't check"], value: "Added", auto: "" },
   { id: "tirePsi", label: "Tire pressure", kind: "pressure", value: "F35 R35", auto: "", remember: true },
-  { id: "frontDiff", label: "Front diff fluid", kind: "choice", options: ["At your request", "Level OK", "Added", "Replaced", "Recommend", "Can't check", "N/A"], value: "At your request", auto: "front diff | front differential | transfer case", requiresFluid: "differential", recommendPrice: 90, recommendLabel: "Front differential fluid service" },
+  { id: "frontDiff", label: "Front diff fluid", side: "pit", kind: "choice", options: ["At your request", "Level OK", "Added", "Replaced", "Recommend", "Can't check", "N/A"], value: "At your request", auto: "front diff | front differential | transfer case", requiresFluid: "differential", recommendPrice: 90, recommendLabel: "Front differential fluid service" },
   { id: "lfDepth", label: "Front driver side tire depth", kind: "depth", value: "", auto: "" },
   { id: "rfDepth", label: "Front passenger side tire depth", kind: "depth", value: "", auto: "" },
   { id: "lrDepth", label: "Rear driver side tire depth", kind: "depth", value: "", auto: "" },
@@ -57,13 +57,18 @@ export function sideOf(item, cfgItems) {
 }
 
 /* A shop that saved its own list before the under-the-car items existed
-   gets them added once. After that (`checklistPit` is saved with the
-   settings) the list is the shop's, so one they remove stays removed. */
+   gets them added once, and its front diff moved under the car once (the
+   first version of the split had it up top). After that (`checklistPit` is
+   saved with the settings) the list is the shop's: an item they remove or
+   move stays that way. */
+export const PIT_VERSION = 2;
 const PIT_ADDED = ["oilLeaks", "drainPlug", "oilPan", "skidPlate"];
 export function withPitItems(saved) {
-  if (!saved || !Array.isArray(saved.checklist) || !saved.checklist.length || saved.checklistPit) return saved;
+  if (!saved || !Array.isArray(saved.checklist) || !saved.checklist.length || saved.checklistPit === PIT_VERSION) return saved;
   const have = new Set(saved.checklist.map((x) => x && x.id));
-  return { ...saved, checklistPit: true, checklist: [...saved.checklist, ...DEFAULT_CHECKLIST.filter((x) => PIT_ADDED.includes(x.id) && !have.has(x.id))] };
+  const added = saved.checklistPit ? [] : DEFAULT_CHECKLIST.filter((x) => PIT_ADDED.includes(x.id) && !have.has(x.id));
+  const list = saved.checklist.map((x) => (x && x.id === "frontDiff" ? { ...x, side: "pit" } : x));
+  return { ...saved, checklistPit: PIT_VERSION, checklist: [...list, ...added] };
 }
 
 /* ---- answers that mean something is wrong ----

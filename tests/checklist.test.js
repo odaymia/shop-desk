@@ -313,3 +313,13 @@ test("problem answers are told by their wording, and an unanswered item isn't pr
   assert.equal(startChecklist(undefined, [{ kind: "part", description: "Drain plug gasket" }]).find((x) => x.id === "drainPlug").value, "");
   assert.equal(startChecklist(undefined, [{ kind: "part", description: "Oil drain plug M14" }]).find((x) => x.id === "drainPlug").value, "Replaced");
 });
+
+test("front diff moves under the car once, then the shop's own choice holds", () => {
+  assert.equal(sideOf({ id: "frontDiff" }), "pit");
+  // saved from the first version of the split: front diff up top, skid plate removed by the shop
+  const first = { checklistPit: true, checklist: [{ id: "frontDiff", label: "Front diff", side: "top" }, { id: "oilPan", label: "Oil pan", side: "pit" }] };
+  const up = withPitItems(first);
+  assert.deepEqual(up.checklist.map((x) => [x.id, x.side]), [["frontDiff", "pit"], ["oilPan", "pit"]]);
+  const back = { ...up, checklist: up.checklist.map((x) => (x.id === "frontDiff" ? { ...x, side: "top" } : x)) };
+  assert.equal(withPitItems(back), back);
+});

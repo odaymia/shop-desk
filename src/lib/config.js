@@ -1,5 +1,5 @@
 import { DEFAULT_OIL_PACKAGES } from "./oilchange.js";
-import { DEFAULT_CHECKLIST } from "./checklist.js";
+import { DEFAULT_CHECKLIST, PIT_VERSION } from "./checklist.js";
 import { DEFAULT_SERVICE_MENU } from "./services.js";
 import { DEFAULT_INSPECTION } from "./inspection.js";
 import { DEFAULT_SERVICE_INTERVALS } from "./serviceReview.js";
@@ -37,7 +37,7 @@ export const DEFAULT_CFG = {
   oilPackages: DEFAULT_OIL_PACKAGES, // the Oil change button's menu; edited in Settings
   serviceMenu: DEFAULT_SERVICE_MENU, // the buttons on a ticket: oil change, then a button per canned job category
   checklist: DEFAULT_CHECKLIST, // the service checklist run on every oil change; edited in Settings
-  checklistPit: true, // the under-the-car items have been added to this shop's list (see withPitItems)
+  checklistPit: PIT_VERSION, // the under-the-car items have been added to this shop's list (see withPitItems)
   checklistOnOil: true, // open the checklist as soon as an oil change goes on a ticket
   bayChecklist: false, // techs fill the checklist by touch on the bay screen; the ticket takes it from there
   inspection: DEFAULT_INSPECTION, // the digital vehicle inspection (DVI) template; edited in Settings
