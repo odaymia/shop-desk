@@ -243,8 +243,13 @@ textarea.ta:focus { outline:2px solid var(--signal); outline-offset:1px; }
 .bayCheckOpen b { font-size:18px; font-weight:600; color:#92400e; }
 .bayCheckOpen.done { background:#dcfce7; border-color:#16a34a; }
 .bayCheckOpen.done b { color:#166534; }
+.bayCheckOpen.bad { background:#fee2e2; border-color:#b91c1c; }
+.bayCheckOpen.bad b { color:#991b1b; }
+.bayChecks { display:flex; flex-direction:column; gap:12px; }
+.bayPickSub { font-size:22px; margin:28px 0 4px; }
 .bayCheckLine { font-size:16px; font-weight:800; color:#92400e; }
 .bayCheckLine.done { color:#15803d; }
+.bayCheckLine.bad { color:#b91c1c; }
 .bayCheck { flex:1; display:flex; flex-direction:column; gap:14px; padding:18px 22px 40px; }
 .bayCheckHead { display:flex; align-items:center; gap:18px; flex-wrap:wrap; position:sticky; top:0; z-index:2; background:#fff; padding:6px 0 10px; border-bottom:1px solid #cbd5e1; }
 .bayCheckTitle { flex:1; min-width:220px; }
@@ -257,6 +262,8 @@ textarea.ta:focus { outline:2px solid var(--signal); outline-offset:1px; }
 .bayCheckRows { display:flex; flex-direction:column; gap:8px; }
 .bayCheckRow { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:12px 14px; border-radius:12px; background:#fff; border:1px solid #cbd5e1; border-left:6px solid #64748b; }
 .bayCheckRow.checked { border-left-color:#16a34a; }
+.bayCheckRow.bad { border-left-color:#b91c1c; background:#fef2f2; }
+.bayCheckRow.checked.bad .bayCheckTick { background:#b91c1c; border-color:#b91c1c; }
 .bayCheckLabel { flex:1 1 220px; font-size:21px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:10px; }
 .bayCheckTick { display:inline-flex; width:26px; height:26px; flex:none; align-items:center; justify-content:center; border-radius:50%; border:2px solid #64748b; color:#fff; font-size:16px; font-weight:900; }
 .bayCheckRow.checked .bayCheckTick { background:#16a34a; border-color:#16a34a; }
@@ -266,6 +273,7 @@ textarea.ta:focus { outline:2px solid var(--signal); outline-offset:1px; }
 .bayOpt.shown { border-color:#334155; border-style:dashed; color:#0f172a; }
 .bayOpt.on { background:#15803d; border-color:#16a34a; color:#fff; }
 .bayOpt.rec.on { background:#b45309; border-color:#d97706; }
+.bayOpt.bad.on { background:#b91c1c; border-color:#991b1b; }
 .bayOpt.locked { display:inline-flex; align-items:center; cursor:default; }
 .bayOpt:disabled { opacity:.55; cursor:default; }
 .bayCheckUnit { color:#475569; font-size:16px; }
@@ -770,6 +778,7 @@ table.countPrint tfoot td { font-weight:700; border-top:2px solid #333; }
 .ckGrid { display:grid; grid-template-columns:1fr auto; gap:3px 12px; font-size:13px; }
 .ckGrid span { color:var(--muted); }
 .ckGrid strong { font-weight:600; text-align:right; white-space:nowrap; }
+.ckGrid strong.ckBad { color:var(--red, #b91c1c); }
 .sheet .shCheck { margin:6px 0 4px; }
 .sheet .shCheck h4 { margin:0 0 3px; font-size:9.5px; text-transform:uppercase; letter-spacing:.06em; color:#555; }
 .sheet .shCheck .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px 14px; font-size:10px; }

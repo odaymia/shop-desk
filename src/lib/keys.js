@@ -41,6 +41,8 @@ export const BAYREQ_PREFIX = "sd:bayreq:"; // the ticket the front desk sent to 
 export const bayReqKey = (bayId) => BAYREQ_PREFIX + bayId;
 export const BAYCHECK_PREFIX = "sd:baycheck:"; // the service checklist as the tech fills it on a bay screen, taken onto the ticket by the desk
 export const bayCheckKey = (orderId) => BAYCHECK_PREFIX + orderId;
+export const PITCHECK_PREFIX = "sd:pitcheck:"; // the same for the tech under the car: its own record, so two tablets on one car never save over each other
+export const pitCheckKey = (orderId) => PITCHECK_PREFIX + orderId;
 export const BAYDONE_PREFIX = "sd:baydone:"; // "Work completed", tapped by the tech on a bay screen so the desk knows the car is ready
 export const bayDoneKey = (orderId) => BAYDONE_PREFIX + orderId;
 export const FLEETPLAN_PREFIX = "sd:fleetplan:"; // a fleet account's service plan, as the desk last knew it (the cloud's fleet_plans row is the manager's copy)

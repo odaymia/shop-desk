@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Modal } from "./ui.jsx";
-import { startChecklist, optionsOf, cycle, withDepthDefault, displayValue, parsePressure, formatPressure, applyEquipment, fitChecklistToCar, DEFAULT_CHECKLIST } from "../lib/checklist.js";
+import { startChecklist, optionsOf, isProblem, cycle, withDepthDefault, displayValue, parsePressure, formatPressure, applyEquipment, fitChecklistToCar, DEFAULT_CHECKLIST } from "../lib/checklist.js";
 import { motorVehicleFor, motorFluids, motorMaintenance } from "../lib/motor.js";
 import { bayNote } from "../lib/bayChecklist.js";
 
@@ -22,6 +22,7 @@ export function ChecklistModal({ cfg, order, vehicle, prior, parts, skipServices
     )
   );
   const [items, setItems] = useState(fit.items);
+  const openedRef = useRef(fit.items); // the list as this window started, to tell what the desk changed
   const offLabels = fit.off.map((id) => ((cfgItems || DEFAULT_CHECKLIST).find((c) => c.id === id) || {}).label).filter(Boolean);
 
   // On a fresh checklist, mark fluids the car doesn't have as N/A — but only from
@@ -52,7 +53,7 @@ export function ChecklistModal({ cfg, order, vehicle, prior, parts, skipServices
   const opts = cur && cur.kind === "choice" ? optionsOf(cur, cfgItems) : [];
 
   const setVal = (v) => setItems((a) => a.map((x, i) => (i === idx ? { ...x, value: v } : x)));
-  const finish = () => onSave(itemsRef.current, fit.off);
+  const finish = () => onSave(itemsRef.current, fit.off, openedRef.current);
   const go = (n) => {
     if (n < 0) return;
     if (n >= items.length) return finish();
@@ -229,7 +230,7 @@ export function ChecklistCard({ order, locked, onOpen }) {
           {items.map((it) => (
             <div key={it.id} style={{ display: "contents" }}>
               <span>{it.label}</span>
-              <strong>{displayValue(it) || "—"}</strong>
+              <strong className={it.kind === "choice" && isProblem(it.value) ? "ckBad" : undefined}>{displayValue(it) || "—"}</strong>
             </div>
           ))}
         </div>

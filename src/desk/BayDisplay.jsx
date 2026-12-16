@@ -9,6 +9,7 @@ import { useAwake } from "./kiosk.js";
 import { BayChecklist, useBayChecklist, pruneBayChecklists } from "./BayChecklist.jsx";
 import { markWorkDone } from "./bayDone.js";
 import { isWorkDone } from "../lib/bayDone.js";
+import { SIDE_LABEL } from "../lib/checklist.js";
 
 /* The shop-floor bay screen. A tablet by the bays runs this and shows — in
    big letters — the work on whatever car the front desk sent. One screen can
@@ -21,6 +22,24 @@ import { isWorkDone } from "../lib/bayDone.js";
    change bays or leave from here. */
 const LS_KEY = "sd.bayDisplayIds"; // JSON array of bay ids
 const OLD_KEY = "sd.bayDisplayId"; // the earlier single-bay key, migrated in
+
+/* Which tech this screen is for: "both" (one tablet for the bay), "top"
+   (over the hood) or "pit" (under the car). It decides which part of the
+   service checklist the screen fills in. */
+const SIDE_KEY = "sd.bayDisplaySide";
+const SCREEN_SIDES = [
+  ["both", "Whole car"],
+  ["top", "Up top"],
+  ["pit", "Under the car (pit)"],
+];
+const readSide = () => {
+  try {
+    const s = localStorage.getItem(SIDE_KEY);
+    return s === "top" || s === "pit" ? s : "both";
+  } catch {
+    return "both";
+  }
+};
 
 const readBays = () => {
   try {
@@ -54,6 +73,8 @@ export function BayDisplay({ shop, cfg, locked, onLock, bayDone }) {
   const chosen = bays.filter((b) => chosenIds.includes(b.id)).map((b) => b.id);
   const [picking, setPicking] = useState(false);
   const [temp, setTemp] = useState([]);
+  const [side, setSide] = useState(readSide);
+  const [tempSide, setTempSide] = useState(side);
   const [reqIds, setReqIds] = useState({}); // bayId -> orderId on that bay
 
   const watchKey = chosen.join(",");
@@ -78,6 +99,7 @@ export function BayDisplay({ shop, cfg, locked, onLock, bayDone }) {
 
   const startPick = () => {
     setTemp(chosen);
+    setTempSide(side);
     setPicking(true);
   };
   const toggle = (id) => setTemp((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
@@ -85,6 +107,12 @@ export function BayDisplay({ shop, cfg, locked, onLock, bayDone }) {
     const ordered = bays.filter((b) => temp.includes(b.id)).map((b) => b.id);
     writeBays(ordered);
     setChosenIds(ordered);
+    setSide(tempSide);
+    try {
+      localStorage.setItem(SIDE_KEY, tempSide);
+    } catch {
+      /* the choice just won't persist */
+    }
     setPicking(false);
     if (lock && onLock) onLock();
   };
@@ -119,6 +147,22 @@ export function BayDisplay({ shop, cfg, locked, onLock, bayDone }) {
               );
             })}
           </div>
+          {cfg.bayChecklist && temp.length < 2 && (
+            <>
+              <h2 className="bayPickSub">Who uses this screen?</h2>
+              <p className="muted" style={{ margin: 0 }}>
+                The tech up top and the tech under the car each get their own checklist. Pick Whole car if they share one tablet.
+              </p>
+              <div className="bayPickGrid" style={{ marginTop: 12 }}>
+                {SCREEN_SIDES.map(([id, label]) => (
+                  <button key={id} className={`btn lg ${tempSide === id ? "primary" : ""}`} onClick={() => setTempSide(id)}>
+                    {tempSide === id ? "✓ " : ""}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <div className="rowBtns" style={{ marginTop: 18 }}>
             {onLock && (
               <button className="btn primary" disabled={!temp.length} onClick={() => confirm(true)}>
@@ -150,7 +194,7 @@ export function BayDisplay({ shop, cfg, locked, onLock, bayDone }) {
   return (
     <div className={`bayScreen ${multi ? "bayMulti" : ""}`}>
       <div className="bayTop">
-        <span className="bayName">{multi ? `${chosenBays.length} bays` : chosenBays[0].name}</span>
+        <span className="bayName">{multi ? `${chosenBays.length} bays` : `${chosenBays[0].name}${cfg.bayChecklist && side !== "both" ? ` · ${SIDE_LABEL[side]}` : ""}`}</span>
         {!locked && (
           <span className="bayTopBtns">
             {onLock && (
@@ -171,14 +215,14 @@ export function BayDisplay({ shop, cfg, locked, onLock, bayDone }) {
           ))}
         </div>
       ) : (
-        <BayPanel bay={chosenBays[0]} shop={shop} order={orderFor(chosenBays[0])} cfg={cfg} bayDone={bayDone} />
+        <BayPanel bay={chosenBays[0]} shop={shop} order={orderFor(chosenBays[0])} cfg={cfg} bayDone={bayDone} side={side} />
       )}
     </div>
   );
 }
 
 /* One bay's card — full-screen on its own, or a tile in the grid (compact). */
-function BayPanel({ bay, shop, order, compact, cfg, bayDone }) {
+function BayPanel({ bay, shop, order, compact, cfg, bayDone, side = "both" }) {
   const vehicleId = order ? order.vehicleId : null;
   const priorOrders = useMemo(() => {
     if (!vehicleId) return [];
@@ -188,13 +232,20 @@ function BayPanel({ bay, shop, order, compact, cfg, bayDone }) {
   const veh = order ? shop.vehicles[order.vehicleId] : null;
   /* the service checklist, when the shop has techs fill it at the bay: one
      bay on its own screen can fill it; a wall of bays only shows how far
-     along each one is */
-  const check = useBayChecklist({ order, vehicle: veh, shop, cfg: cfg || {}, bayId: bay.id, on: !!(cfg && cfg.bayChecklist) && !!order });
-  const [filling, setFilling] = useState(false);
+     along each one is. The tech up top and the tech under the car each have
+     their own part; a screen set to one of them fills that part and shows
+     how the other is doing. */
+  const checkFor = { order, vehicle: veh, shop, cfg: cfg || {}, bayId: bay.id, on: !!(cfg && cfg.bayChecklist) && !!order };
+  const top = useBayChecklist({ ...checkFor, side: "top" });
+  const pit = useBayChecklist({ ...checkFor, side: "pit" });
+  const checks = [top, pit].filter((c) => c.view && c.progress.total > 0);
+  const [filling, setFilling] = useState(null); // "top" | "pit"
   const orderId = order ? order.id : null;
-  useEffect(() => setFilling(false), [orderId]);
+  useEffect(() => setFilling(null), [orderId]);
   const vehTitle = `${veh ? vehicleName(veh) : "Vehicle"}${veh && veh.plate ? ` · ${veh.plate}` : ""}`;
-  const checkDone = check.progress.total > 0 && check.progress.done === check.progress.total;
+  const isDone = (c) => c.progress.done === c.progress.total;
+  const unfinished = checks.filter((c) => !isDone(c)).map((c) => `${SIDE_LABEL[c.side]}: ${c.progress.done} of ${c.progress.total} checked.`).join(" ");
+  const open = checks.find((c) => c.side === filling);
   /* "Work completed": tells the front desk the car is ready. Its own record,
      never a change to the ticket. A second tap takes it back, but not within
      a couple of seconds, so a double tap doesn't undo itself. */
@@ -207,10 +258,10 @@ function BayPanel({ bay, shop, order, compact, cfg, bayDone }) {
     markWorkDone(order, { bayId: bay.id, done: !workDone, prev: doneRec });
   };
 
-  if (order && card && check.view && filling && !compact)
+  if (order && card && open && !compact)
     return (
       <div className="bayPanel">
-        <BayChecklist check={check} title={vehTitle} onBack={() => setFilling(false)} />
+        <BayChecklist key={open.side} check={open} title={vehTitle} onBack={() => setFilling(null)} />
       </div>
     );
 
@@ -225,15 +276,27 @@ function BayPanel({ bay, shop, order, compact, cfg, bayDone }) {
       ) : (
         <div className="bayCar">
           <div className="bayVeh">{vehTitle}</div>
-          {check.view &&
-            (compact ? (
-              <div className={`bayCheckLine ${checkDone ? "done" : ""}`}>{checkDone ? "✓ Checklist done" : `Checklist · ${check.progress.done} of ${check.progress.total}`}</div>
-            ) : (
-              <button className={`bayCheckOpen ${checkDone ? "done" : ""}`} onClick={() => setFilling(true)}>
-                <span>{checkDone ? "✓ Checklist done" : "Checklist"}</span>
-                <b>{checkDone ? "Tap to look it over" : `${check.progress.done} of ${check.progress.total} checked · tap to fill it in`}</b>
-              </button>
-            ))}
+          {checks.length > 0 && (
+            <div className="bayChecks">
+              {checks.map((c) =>
+                compact || (side !== "both" && side !== c.side) ? (
+                  <div key={c.side} className={`bayCheckLine ${c.found ? "bad" : isDone(c) ? "done" : ""}`}>
+                    {SIDE_LABEL[c.side]} · {isDone(c) ? "✓ checklist done" : `${c.progress.done} of ${c.progress.total} checked`}
+                    {c.found ? ` · ${c.found}` : ""}
+                  </div>
+                ) : (
+                  <button key={c.side} className={`bayCheckOpen ${c.found ? "bad" : isDone(c) ? "done" : ""}`} onClick={() => setFilling(c.side)}>
+                    <span>
+                      {isDone(c) ? "✓ " : ""}
+                      {SIDE_LABEL[c.side]} checklist{isDone(c) ? " done" : ""}
+                    </span>
+                    <b>{isDone(c) ? "Tap to look it over" : `${c.progress.done} of ${c.progress.total} checked · tap to fill it in`}</b>
+                    {c.found && <b>{c.found}</b>}
+                  </button>
+                )
+              )}
+            </div>
+          )}
           {card.mileage != null && (
             <div className="bayMiles">
               <span>Mileage today</span>
@@ -274,7 +337,7 @@ function BayPanel({ bay, shop, order, compact, cfg, bayDone }) {
                 <b>
                   {workDone
                     ? `The front desk was told at ${fmtTime(doneRec.at)}. Tap to take it back.`
-                    : `Tap when the car is ready, so the front desk can check the customer out.${check.view && !checkDone ? ` Checklist: ${check.progress.done} of ${check.progress.total} checked.` : ""}`}
+                    : `Tap when the car is ready, so the front desk can check the customer out.${unfinished ? ` ${unfinished}` : ""}`}
                 </b>
               </button>
             )}

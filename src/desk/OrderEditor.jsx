@@ -51,7 +51,7 @@ import { valvolineFor } from "../lib/valvoline.js";
 import { SpecForm } from "./SpecForm.jsx";
 import { OilChangePicker } from "./OilChangePicker.jsx";
 import { ChecklistModal, ChecklistCard } from "./ChecklistModal.jsx";
-import { priorChecklist, syncChecklist, fitChecklistToCar } from "../lib/checklist.js";
+import { priorChecklist, syncChecklist, fitChecklistToCar, problemText } from "../lib/checklist.js";
 import { skippedServices, vehicleSkips, DEFAULT_SERVICE_INTERVALS } from "../lib/serviceReview.js";
 import { Inspection, InspectionCard } from "./Inspection.jsx";
 import { inspectionRecommendations } from "../lib/inspection.js";
@@ -61,8 +61,8 @@ import { hasOemData, loadOemData, oemView, oemOilSpec, qtText } from "../lib/oem
 import { OemSpecsCard } from "./OemSpecs.jsx";
 import { MotorReference } from "./MotorReference.jsx";
 import { cloud, sGet, sSet, sList } from "../storage/index.js";
-import { CART_PREFIX, SIGNREQ_KEY, INFOREQ_KEY, INTAKEREQ_KEY, SYMPTOMREQ_KEY, symptomResultKey, bayReqKey, bayCheckKey } from "../lib/keys.js";
-import { adoptBayChecklist } from "../lib/bayChecklist.js";
+import { CART_PREFIX, SIGNREQ_KEY, INFOREQ_KEY, INTAKEREQ_KEY, SYMPTOMREQ_KEY, symptomResultKey, bayReqKey, bayCheckKey, pitCheckKey } from "../lib/keys.js";
+import { adoptBayChecklist, bayWarnings, deskChecklist } from "../lib/bayChecklist.js";
 import { composeConcern } from "../lib/symptoms.js";
 import { OrderSign } from "./Signing.jsx";
 import { TireQuote } from "./TireQuote.jsx";
@@ -256,27 +256,45 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
     });
   }, [applySymptomResult, orderId]);
 
-  /* The tech fills the service checklist on the bay screen, which keeps its
-     own record so it never saves over the ticket being written here. Take
-     that record onto the ticket whenever it is newer than the checklist the
-     ticket has. A posted invoice is never touched. */
+  /* Services checked off for this car on the service review come off its
+     checklist too. A checklist already filled on an open ticket follows
+     along: unchecking a service drops its items, checking it back on
+     restores them. A posted invoice is never touched. */
+  const skipKey = vehicleSkips(draftVehicle).join("|");
+  const skipServices = useMemo(
+    () => skippedServices(cfg.serviceIntervals && cfg.serviceIntervals.length ? cfg.serviceIntervals : DEFAULT_SERVICE_INTERVALS, { serviceSkip: skipKey ? skipKey.split("|") : [] }),
+    [cfg.serviceIntervals, skipKey]
+  );
+
+  /* The techs fill the service checklist on the bay screens, up top and
+     under the car, each side in its own record so neither saves over the
+     ticket being written here. Take each onto the ticket whenever it is
+     newer than what the ticket has for that side. A posted invoice is never
+     touched. */
   const applyBayCheck = useCallback(async () => {
-    const r = await sGet(bayCheckKey(orderId), null);
-    const cur = draftRef.current;
-    if (!r || !cur || cur.status === STATUS.invoiced || cur.status === STATUS.void || cur.status === STATUS.deleted) return;
-    const next = adoptBayChecklist(cur, r, cfg.checklist, shop.parts);
-    if (!next) return;
-    update((d) => ({
-      ...d,
-      checklist: next,
-      history: d.checklist ? d.history : [...(d.history || []), { at: next.at, what: "service checklist started at the bay" }],
-    }));
-  }, [orderId, cfg.checklist, shop.parts, update]);
+    const recs = await Promise.all([sGet(bayCheckKey(orderId), null), sGet(pitCheckKey(orderId), null)]);
+    const took = [];
+    for (const [i, side] of ["top", "pit"].entries()) {
+      const cur = draftRef.current;
+      if (!cur || cur.status === STATUS.invoiced || cur.status === STATUS.void || cur.status === STATUS.deleted) return;
+      const before = problemText(cur.checklist && cur.checklist.items);
+      const next = adoptBayChecklist(cur, recs[i], cfg.checklist, shop.parts, { side, skipServices, prior: priorChecklist(shop.orders, cur.vehicleId, cur.id) });
+      if (!next) continue;
+      update((d) => ({
+        ...d,
+        checklist: next,
+        history: d.checklist ? d.history : [...(d.history || []), { at: next.at, what: "service checklist started at the bay" }],
+      }));
+      const now = problemText(next.items);
+      if (now && now !== before) took.push(now);
+    }
+    if (took.length) flash(`Found at the bay: ${took[took.length - 1]}`, "out");
+  }, [orderId, cfg.checklist, shop.parts, shop.orders, skipServices, update, flash]);
   useEffect(() => {
-    const key = bayCheckKey(orderId);
+    const keys = [bayCheckKey(orderId), pitCheckKey(orderId)];
     applyBayCheck();
     return cloud.subscribe((e) => {
-      if (e.type === "data" && (e.keys || []).some((k) => k === key)) applyBayCheck();
+      if (e.type === "data" && (e.keys || []).some((k) => keys.includes(k))) applyBayCheck();
     });
   }, [applyBayCheck, orderId]);
 
@@ -304,15 +322,6 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
     if (!draftCustomerId && draftVehCustomerId) update({ customerId: draftVehCustomerId });
   }, [draftCustomerId, draftVehCustomerId, update]);
 
-  /* Services checked off for this car on the service review come off its
-     checklist too. A checklist already filled on an open ticket follows
-     along: unchecking a service drops its items, checking it back on
-     restores them. A posted invoice is never touched. */
-  const skipKey = vehicleSkips(draftVehicle).join("|");
-  const skipServices = useMemo(
-    () => skippedServices(cfg.serviceIntervals && cfg.serviceIntervals.length ? cfg.serviceIntervals : DEFAULT_SERVICE_INTERVALS, { serviceSkip: skipKey ? skipKey.split("|") : [] }),
-    [cfg.serviceIntervals, skipKey]
-  );
   useEffect(() => {
     const cur = draftRef.current;
     if (!cur || !cur.checklist || !cur.checklist.items) return;
@@ -559,8 +568,7 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
        never blocks; the writer can fix or knowingly proceed */
     if (to === STATUS.invoiced) {
       const warns = complianceWarnings(latest, cfg, orderTotals(latest, cfg, customer).total, shop.parts);
-      const bayCk = latest.checklist && latest.checklist.bay;
-      if (bayCk && bayCk.total && bayCk.done < bayCk.total) warns.push(`The checklist at the bay isn't finished: ${bayCk.done} of ${bayCk.total} checked.`);
+      warns.push(...bayWarnings(latest.checklist, cfg.checklist));
       if (warns.length && !window.confirm(`Before posting, note:\n\n• ${warns.join("\n• ")}\n\nPost the invoice anyway?`)) return;
     }
     try {
@@ -1830,11 +1838,11 @@ export function OrderEditor({ orderId, shop, cfg, employees, nav, flash, autoPay
           prior={priorChecklist(shop.orders, o.vehicleId, o.id)}
           skipServices={skipServices}
           onCancel={closeChecklist}
-          onSave={(items, off) => {
+          onSave={(items, off, opened) => {
             const at = Date.now();
             update((d) => ({
               ...d,
-              checklist: { at, byId: d.techId || null, items, ...(off && off.length ? { off } : {}) },
+              checklist: deskChecklist(d.checklist, { opened, items, off, now: at, byId: d.techId }),
               history: d.checklist ? d.history : [...(d.history || []), { at, what: "service checklist filled" }],
             }));
             closeChecklist();

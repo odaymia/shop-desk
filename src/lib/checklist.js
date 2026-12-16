@@ -8,6 +8,7 @@
      "oil filter". Alternatives split on "|"; every word must appear;
      a "-word" must not ("air filter -cabin").
    - remember: start from the car's last visit (tire pressure).
+   - side: "pit" for what the tech under the car checks, else up top.
    A filled item: { id, label, kind, value, auto: true when the ticket
    set it }. */
 
@@ -20,7 +21,7 @@ export const RECOMMEND = "Recommend";
 export const DEFAULT_CHECKLIST = [
   { id: "oil", label: "Engine oil", kind: "choice", options: ["Replaced", "Level OK", "Added", "Checked OK", "At your request"], value: "Level OK", auto: "oil change | motor oil | engine oil" },
   { id: "oilFilter", label: "Oil filter", kind: "choice", options: ["Replaced", "Checked OK", "Recommend", "At your request"], value: "Checked OK", auto: "oil filter" },
-  { id: "rearDiff", label: "Rear diff fluid", kind: "choice", options: ["At your request", "Level OK", "Added", "Replaced", "Recommend", "Can't check", "N/A"], value: "At your request", auto: "rear diff | rear differential", requiresFluid: "differential", recommendPrice: 90, recommendLabel: "Rear differential fluid service" },
+  { id: "rearDiff", label: "Rear diff fluid", side: "pit", kind: "choice", options: ["At your request", "Level OK", "Added", "Replaced", "Recommend", "Can't check", "N/A"], value: "At your request", auto: "rear diff | rear differential", requiresFluid: "differential", recommendPrice: 90, recommendLabel: "Rear differential fluid service" },
   { id: "trans", label: "Transmission fluid", kind: "choice", options: ["Level OK", "Added", "Replaced", "Recommend", "At your request", "Sealed", "Can't check"], value: "Level OK", auto: "transmission fluid | transmission flush | transmission service", recommendPrice: 180, recommendLabel: "Transmission fluid service" },
   { id: "wipers", label: "Wiper blades", kind: "choice", options: ["Checked OK", "Replaced", "Recommend", "At your request"], value: "Checked OK", auto: "wiper", recommendPrice: 25, recommendLabel: "Wiper blade replacement" },
   { id: "airFilter", label: "Air filter", kind: "choice", options: ["Checked OK", "Replaced", "Recommend", "At your request"], value: "Checked OK", auto: "air filter -cabin | engine filter", recommendPrice: 30, recommendLabel: "Engine air filter replacement" },
@@ -35,7 +36,45 @@ export const DEFAULT_CHECKLIST = [
   { id: "rfDepth", label: "Front passenger side tire depth", kind: "depth", value: "", auto: "" },
   { id: "lrDepth", label: "Rear driver side tire depth", kind: "depth", value: "", auto: "" },
   { id: "rrDepth", label: "Rear passenger side tire depth", kind: "depth", value: "", auto: "" },
+  /* what the pit tech looks for. They start blank: "no leak" is only ever
+     written down when somebody looked. */
+  { id: "oilLeaks", label: "Oil leaks", side: "pit", kind: "choice", options: ["None seen", "Leak seen"], value: "", auto: "" },
+  { id: "drainPlug", label: "Drain plug", side: "pit", kind: "choice", options: ["OK", "Damaged", "Replaced"], value: "", auto: "drain plug -gasket -washer" },
+  { id: "oilPan", label: "Oil pan", side: "pit", kind: "choice", options: ["OK", "Damaged"], value: "", auto: "" },
+  { id: "skidPlate", label: "Skid plate / cover", side: "pit", kind: "choice", options: ["OK", "Damaged", "Missing", "N/A"], value: "", auto: "" },
 ];
+
+/* ---- up top and under the car ----
+   Each item belongs to one of the two techs. The shop's own setting wins,
+   then the standard list's. */
+export const SIDES = ["top", "pit"];
+export const SIDE_LABEL = { top: "Up top", pit: "Under the car" };
+export function sideOf(item, cfgItems) {
+  const id = item && item.id;
+  const c = (cfgItems || []).find((x) => x.id === id) || item || {};
+  const d = DEFAULT_CHECKLIST.find((x) => x.id === id) || {};
+  return (c.side || d.side) === "pit" ? "pit" : "top";
+}
+
+/* A shop that saved its own list before the under-the-car items existed
+   gets them added once. After that (`checklistPit` is saved with the
+   settings) the list is the shop's, so one they remove stays removed. */
+const PIT_ADDED = ["oilLeaks", "drainPlug", "oilPan", "skidPlate"];
+export function withPitItems(saved) {
+  if (!saved || !Array.isArray(saved.checklist) || !saved.checklist.length || saved.checklistPit) return saved;
+  const have = new Set(saved.checklist.map((x) => x && x.id));
+  return { ...saved, checklistPit: true, checklist: [...saved.checklist, ...DEFAULT_CHECKLIST.filter((x) => PIT_ADDED.includes(x.id) && !have.has(x.id))] };
+}
+
+/* ---- answers that mean something is wrong ----
+   Told by the wording, so a shop's own items ("CV boots": OK, Torn) work
+   without another setting. */
+export function isProblem(value) {
+  const t = String(value || "").trim();
+  return !/^(no|none|not|never)\b/i.test(t) && /\b(damaged?|leak(s|ing|s? seen)?|missing|broken|cracked|bent|stripped|torn|loose)\b/i.test(t);
+}
+export const problemsFound = (items) => (items || []).filter((it) => it && it.kind === "choice" && isProblem(it.value));
+export const problemText = (items) => problemsFound(items).map((it) => `${it.label}: ${it.value}`).join(" · ");
 
 /* "air filter -cabin | engine filter" against one line's text */
 export function matchesAuto(auto, text) {
@@ -117,7 +156,9 @@ export function optionsOf(item, cfgItems) {
   const c = (cfgItems || []).find((x) => x.id === item.id) || item;
   const d = DEFAULT_CHECKLIST.find((x) => x.id === item.id) || {};
   const o = Array.isArray(c.options) && c.options.length ? [...c.options] : [...CHECK_STATES];
-  if (!o.includes(REPLACED)) o.push(REPLACED);
+  /* "Oil leaks: Replaced" is nonsense: an item that looks for problems only
+     has the answers it was given */
+  if (!o.includes(REPLACED) && !o.some(isProblem)) o.push(REPLACED);
   const recommendable =
     Number(item.recommendPrice) > 0 || Number(c.recommendPrice) > 0 || Number(d.recommendPrice) > 0 || !!(c.recommendLabel || d.recommendLabel);
   if (recommendable && !o.includes(RECOMMEND)) o.push(RECOMMEND);
@@ -243,6 +284,7 @@ export function startChecklist(cfgItems, lines, prior, parts) {
 export function cycle(options, value, dir = 1) {
   if (!options.length) return value;
   const i = options.indexOf(value);
+  if (i < 0) return dir > 0 ? options[0] : options[options.length - 1];
   return options[(i + dir + options.length) % options.length];
 }
 
@@ -281,9 +323,10 @@ export function displayValue(item) {
   return item.value || "";
 }
 
-/* Label and text pairs for the invoice and the portal */
+/* Label and text pairs for the invoice and the portal. A choice nobody
+   answered is left off rather than printed as a blank. */
 export function checklistSummary(items) {
-  return (items || []).map((it) => ({ label: it.label, text: displayValue(it) }));
+  return (items || []).filter((it) => it.kind !== "choice" || it.value).map((it) => ({ label: it.label, text: displayValue(it) }));
 }
 
 /* Services the tech marked Recommend on the checklist, for the receipt:
@@ -336,6 +379,7 @@ export function normalizeChecklist(rows) {
         remember: !!r.remember,
         recommendPrice: Number(r.recommendPrice) || 0,
         recommendLabel: String(r.recommendLabel || "").trim(),
+        side: sideOf(r, [r]),
       };
     });
 }

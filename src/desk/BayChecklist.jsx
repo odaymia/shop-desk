@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cloud, sGet, sSet, sDel, sList } from "../storage/index.js";
-import { bayCheckKey, BAYCHECK_PREFIX } from "../lib/keys.js";
-import { optionsOf, priorChecklist, parsePressure, formatPressure, RECOMMEND, DEFAULT_CHECKLIST } from "../lib/checklist.js";
+import { bayCheckKey, pitCheckKey, BAYCHECK_PREFIX, PITCHECK_PREFIX } from "../lib/keys.js";
+import { optionsOf, priorChecklist, parsePressure, formatPressure, RECOMMEND, DEFAULT_CHECKLIST, SIDE_LABEL, isProblem, problemText } from "../lib/checklist.js";
 import { skippedServices, DEFAULT_SERVICE_INTERVALS } from "../lib/serviceReview.js";
-import { bayChecklistView, setBayValue, confirmRest, bayRecord, bayProgress, isChecked } from "../lib/bayChecklist.js";
+import { bayChecklistView, setBayValue, confirmRest, bayRecord, bayProgress, isChecked, hasOpenFindings } from "../lib/bayChecklist.js";
 
 /* The service checklist on the bay's own screen, filled by touch: tap the
    answer for each item. Every tap is saved to the bay's record for this
@@ -11,8 +11,11 @@ import { bayChecklistView, setBayValue, confirmRest, bayRecord, bayProgress, isC
    front desk's ticket picks it up from there.
 
    useBayChecklist is the state: what to show, how far along it is, and the
-   taps. `readOnly` once the ticket is posted. */
-export function useBayChecklist({ order, vehicle, shop, cfg, bayId, on }) {
+   taps. `side` is whose part of the list: "top" or "pit" (under the car),
+   each saved on its own. `readOnly` once the ticket is posted. */
+const keyFor = (side, orderId) => (side === "pit" ? pitCheckKey : bayCheckKey)(orderId);
+
+export function useBayChecklist({ order, vehicle, shop, cfg, bayId, on, side = "top" }) {
   const orderId = order ? order.id : null;
   const [rec, setRec] = useState(null);
   const recRef = useRef(null);
@@ -21,7 +24,7 @@ export function useBayChecklist({ order, vehicle, shop, cfg, bayId, on }) {
   useEffect(() => {
     setRec(null);
     if (!on || !orderId) return undefined;
-    const key = bayCheckKey(orderId);
+    const key = keyFor(side, orderId);
     let live = true;
     const load = () => sGet(key, null).then((r) => live && setRec(r && r.orderId === orderId ? r : null));
     load();
@@ -32,7 +35,7 @@ export function useBayChecklist({ order, vehicle, shop, cfg, bayId, on }) {
       live = false;
       stop();
     };
-  }, [on, orderId]);
+  }, [on, orderId, side]);
 
   const cfgItems = cfg.checklist && cfg.checklist.length ? cfg.checklist : undefined;
   const skipKey = vehicle && Array.isArray(vehicle.serviceSkip) ? vehicle.serviceSkip.join("|") : "";
@@ -46,26 +49,27 @@ export function useBayChecklist({ order, vehicle, shop, cfg, bayId, on }) {
       parts: shop.parts,
       prior: priorChecklist(shop.orders, order.vehicleId, order.id),
       skipServices: skippedServices(intervals, { serviceSkip: skipKey ? skipKey.split("|") : [] }),
+      side,
     });
-  }, [on, order, rec, cfgItems, shop.parts, shop.orders, cfg.serviceIntervals, skipKey]);
+  }, [on, side, order, rec, cfgItems, shop.parts, shop.orders, cfg.serviceIntervals, skipKey]);
 
   const readOnly = !order || order.status === "invoiced" || order.status === "void" || order.status === "deleted";
   const save = useCallback(
     (next) => {
       if (!order || readOnly || !next) return;
-      const r = bayRecord(order, next, { now: Date.now(), bayId, prev: recRef.current });
+      const r = bayRecord(order, next, { now: Date.now(), bayId, prev: recRef.current, side });
       recRef.current = r;
       setRec(r);
-      sSet(bayCheckKey(order.id), r).catch((e) => console.error("bay checklist save failed", e));
+      sSet(keyFor(side, order.id), r).catch((e) => console.error("bay checklist save failed", e));
     },
-    [order, readOnly, bayId]
+    [order, readOnly, bayId, side]
   );
   const viewRef = useRef(view);
   viewRef.current = view;
   const setValue = useCallback((id, value) => save(setBayValue(viewRef.current, id, value)), [save]);
-  const checkRest = useCallback(() => save(confirmRest(viewRef.current)), [save]);
+  const checkRest = useCallback(() => save(confirmRest(viewRef.current, cfgItems)), [save, cfgItems]);
 
-  return { view, progress: view ? bayProgress(view.items, view.confirmed) : { done: 0, total: 0 }, setValue, checkRest, readOnly, cfgItems };
+  return { side, view, found: view ? problemText(view.items) : "", progress: view ? bayProgress(view.items, view.confirmed) : { done: 0, total: 0 }, setValue, checkRest, readOnly, cfgItems };
 }
 
 /* Old bay records are only a copy of what the ticket already holds; clear
@@ -80,9 +84,9 @@ export function pruneBayChecklists() {
     return;
   }
   const cutoff = Date.now() - 31 * 86400000;
-  sList(BAYCHECK_PREFIX)
-    .then(async (keys) => {
-      for (const k of keys) {
+  Promise.all([sList(BAYCHECK_PREFIX), sList(PITCHECK_PREFIX)])
+    .then(async (lists) => {
+      for (const k of lists.flat()) {
         const r = await sGet(k, null);
         if (r && Number(r.at) && r.at < cutoff) await sDel(k);
       }
@@ -93,11 +97,12 @@ export function pruneBayChecklists() {
 const DEPTHS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 
 export function BayChecklist({ check, title, onBack }) {
-  const { view, progress, setValue, checkRest, readOnly, cfgItems } = check;
+  const { side, view, progress, setValue, checkRest, readOnly, cfgItems } = check;
   if (!view) return null;
   const allDone = progress.total > 0 && progress.done === progress.total;
   const offLabels = (view.off || []).map((id) => ((cfgItems || DEFAULT_CHECKLIST).find((c) => c.id === id) || {}).label).filter(Boolean);
-  const canCheckRest = !readOnly && view.items.some((it) => !isChecked(it, view.confirmed) && String(it.value || "").trim());
+  const openFindings = hasOpenFindings(view, cfgItems);
+  const canCheckRest = !readOnly && (openFindings || view.items.some((it) => !isChecked(it, view.confirmed) && String(it.value || "").trim()));
   return (
     <div className="bayCheck">
       <div className="bayCheckHead">
@@ -105,7 +110,9 @@ export function BayChecklist({ check, title, onBack }) {
           ‹ Back to the car
         </button>
         <div className="bayCheckTitle">
-          <div className="bayVeh">{title}</div>
+          <div className="bayVeh">
+            {SIDE_LABEL[side]} · {title}
+          </div>
           <div className={`bayCheckCount ${allDone ? "done" : ""}`}>{allDone ? "✓ Checklist done" : `${progress.done} of ${progress.total} checked`}</div>
         </div>
       </div>
@@ -119,7 +126,7 @@ export function BayChecklist({ check, title, onBack }) {
       <div className="bayCheckFoot">
         {canCheckRest && (
           <button className="bayCheckRest" onClick={checkRest}>
-            The rest are as shown
+            {openFindings ? "No other problems · check off the rest" : "The rest are as shown"}
           </button>
         )}
         <button className="bayCheckBack" onClick={onBack}>
@@ -132,10 +139,11 @@ export function BayChecklist({ check, title, onBack }) {
 
 function CheckRow({ item, checked, options, readOnly, onValue }) {
   const lockedByTicket = !!item.auto;
+  const bad = checked && item.kind === "choice" && isProblem(item.value);
   return (
-    <div className={`bayCheckRow ${checked ? "checked" : ""}`}>
+    <div className={`bayCheckRow ${checked ? "checked" : ""} ${bad ? "bad" : ""}`}>
       <div className="bayCheckLabel">
-        <span className="bayCheckTick">{checked ? "✓" : ""}</span>
+        <span className="bayCheckTick">{bad ? "!" : checked ? "✓" : ""}</span>
         {item.label}
       </div>
       <div className="bayCheckAns">
@@ -143,7 +151,7 @@ function CheckRow({ item, checked, options, readOnly, onValue }) {
           <span className="bayOpt on locked">{item.value} · on the ticket</span>
         ) : item.kind === "choice" ? (
           options.map((o) => (
-            <button key={o} disabled={readOnly} className={`bayOpt ${item.value === o ? (checked ? "on" : "shown") : ""} ${o === RECOMMEND ? "rec" : ""}`} onClick={() => onValue(o)}>
+            <button key={o} disabled={readOnly} className={`bayOpt ${item.value === o ? (checked ? "on" : "shown") : ""} ${o === RECOMMEND ? "rec" : isProblem(o) ? "bad" : ""}`} onClick={() => onValue(o)}>
               {o}
             </button>
           ))

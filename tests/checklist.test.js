@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_CHECKLIST, startChecklist, replacedOnTicket, syncChecklist, recommendedServices, cycle, withDepthDefault, checklistSummary, optionsOf, normalizeChecklist, priorChecklist, applyEquipment, naOptionOf } from "../src/lib/checklist.js";
+import { DEFAULT_CHECKLIST, startChecklist, replacedOnTicket, syncChecklist, recommendedServices, cycle, withDepthDefault, checklistSummary, optionsOf, normalizeChecklist, priorChecklist, applyEquipment, naOptionOf, isProblem, sideOf, withPitItems } from "../src/lib/checklist.js";
 import { DEFAULT_OIL_PACKAGES, oilPackageLines } from "../src/lib/oilchange.js";
 
 const byId = (items, id) => items.find((x) => x.id === id);
@@ -284,4 +284,32 @@ test("not on this car: a service sold on this ticket stays on the checklist", ()
   assert.equal(ps.value, "Replaced"); // sold, so recorded
   assert.ok(!fit.items.some((i) => i.id === "rearDiff"));
   assert.ok(!fit.off.includes("psFluid"));
+});
+
+test("under-the-car items: a saved list gets them once, and removed ones stay removed", () => {
+  const saved = { shopName: "X", checklist: [{ id: "oil", label: "Engine oil" }, { id: "rearDiff", label: "Rear diff" }, { id: "oilPan", label: "Pan (mine)" }] };
+  const up = withPitItems(saved);
+  assert.deepEqual(up.checklist.map((x) => x.id), ["oil", "rearDiff", "oilPan", "oilLeaks", "drainPlug", "skidPlate"]);
+  assert.equal(up.checklist[2].label, "Pan (mine)");
+  const trimmed = { ...up, checklist: up.checklist.filter((x) => x.id !== "skidPlate") };
+  assert.equal(withPitItems(trimmed), trimmed);
+  assert.equal(withPitItems(null), null);
+  assert.deepEqual(withPitItems({ shopName: "X" }), { shopName: "X" }); // no list of its own: the standard one applies
+});
+
+test("who checks an item: the shop's choice, else the standard list's, and Settings keeps it", () => {
+  assert.equal(sideOf({ id: "rearDiff" }, saved0), "pit");
+  assert.equal(sideOf({ id: "rearDiff" }, [{ id: "rearDiff", side: "top" }]), "top");
+  assert.equal(sideOf({ id: "wipers" }, saved0), "top");
+  assert.deepEqual(normalizeChecklist([{ id: "rearDiff", label: "Rear diff" }, { id: "x", label: "CV boots", side: "pit" }, { id: "y", label: "Horn" }]).map((x) => x.side), ["pit", "pit", "top"]);
+});
+const saved0 = [{ id: "rearDiff", label: "Rear diff" }];
+
+test("problem answers are told by their wording, and an unanswered item isn't printed", () => {
+  for (const v of ["Damaged", "Leak seen", "Missing", "Leaking", "Torn"]) assert.equal(isProblem(v), true, v);
+  for (const v of ["None seen", "No leaks", "OK", "", "Not damaged", "Replaced", "Recommend", "At your request"]) assert.equal(isProblem(v), false, v);
+  assert.deepEqual(optionsOf({ id: "oilLeaks" }, DEFAULT_CHECKLIST), ["None seen", "Leak seen"]);
+  assert.deepEqual(checklistSummary([{ label: "Oil pan", kind: "choice", value: "" }, { label: "Drain plug", kind: "choice", value: "Damaged" }]), [{ label: "Drain plug", text: "Damaged" }]);
+  assert.equal(startChecklist(undefined, [{ kind: "part", description: "Drain plug gasket" }]).find((x) => x.id === "drainPlug").value, "");
+  assert.equal(startChecklist(undefined, [{ kind: "part", description: "Oil drain plug M14" }]).find((x) => x.id === "drainPlug").value, "Replaced");
 });

@@ -3,6 +3,7 @@ import { Desk } from "./desk/Desk.jsx";
 import { Setup } from "./components/Setup.jsx";
 import { Toast } from "./components/Toast.jsx";
 import { DEFAULT_CFG } from "./lib/config.js";
+import { withPitItems } from "./lib/checklist.js";
 import { CFG_KEY, ROSTER_KEY } from "./lib/keys.js";
 import { cloud, sGet, sSet, sList, sDel, storageReady } from "./storage/index.js";
 import { DEMO, demoPrograms, seedDemoIfEmpty, resetDemo } from "./lib/demo.js";
@@ -11,7 +12,7 @@ import { DEMO, demoPrograms, seedDemoIfEmpty, resetDemo } from "./lib/demo.js";
    replaced, so a catalog added to the defaults later (e.g. Valvoline) shows
    up for shops that saved their settings before it existed, without
    overriding any catalog they turned on or off. */
-const mergeCfg = (c) => ({ ...DEFAULT_CFG, ...c, catalogs: { ...DEFAULT_CFG.catalogs, ...(c && c.catalogs) } });
+const mergeCfg = (c) => ({ ...DEFAULT_CFG, ...withPitItems(c), catalogs: { ...DEFAULT_CFG.catalogs, ...(c && c.catalogs) } });
 
 /* Root: loads settings and the shared staff list, then shows the desk.
    No PIN — this runs on the counter PC signed in with the shop account.

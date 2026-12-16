@@ -13,7 +13,7 @@ import { ImportPanel } from "./Import.jsx";
 import { CarfaxPanel } from "./CarfaxPanel.jsx";
 import { CATALOGS } from "../lib/parts.js";
 import { NAME_MODES } from "../lib/names.js";
-import { DEFAULT_CHECKLIST, normalizeChecklist } from "../lib/checklist.js";
+import { DEFAULT_CHECKLIST, normalizeChecklist, sideOf } from "../lib/checklist.js";
 import { COMM_ROLES, commToForm, commFromForm } from "../lib/commission.js";
 import { DEFAULT_SERVICE_MENU, normalizeMenu } from "../lib/services.js";
 import { DEFAULT_SERVICE_INTERVALS, normalizeServiceIntervals } from "../lib/serviceReview.js";
@@ -728,7 +728,8 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
             The walk-around that prints on the invoice. It opens on its own when an oil-change estimate is approved to a repair order (or when an oil change goes straight onto a repair order) and runs
             from the keyboard: Enter takes the answer, Space picks a different one. An item whose part or service is on
             the ticket starts at Replaced; the words that mean that go in the last box ("oil filter", or "air filter
-            -cabin" to leave the cabin filter out, alternatives split with |).
+            -cabin" to leave the cabin filter out, alternatives split with |). An answer like Damaged, Leak seen or
+            Missing shows in red and is pointed out before the ticket is posted.
           </p>
           <Field label="When an oil-change ticket becomes a repair order">
             {onOff("checklistOnOil", "Open the checklist automatically", "Wait for the Checklist button")}
@@ -738,35 +739,25 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
           </Field>
           {d.bayChecklist && (
             <p className="legalNote" style={{ marginTop: -6 }}>
-              A screen showing one bay gets a Checklist button for the car on it: the tech taps the answer for each item and it lands on the ticket. The desk can still open and change the
+              A screen showing one bay gets two checklists for the car on it, up top and under the car: the tech taps the answer for each item and it lands on the ticket. With a tablet for
+              each, tap Change on the bay screen and pick who uses it. The "Up top" or "Under the car" box on each row below decides which list an item is on. The desk can still open and change the
               checklist; it no longer pops up when work starts, only at posting if nobody has touched it. A screen showing several bays shows how far along each checklist is.
             </p>
           )}
           <div className="miniLines">
             {(d.checklist || []).map((it, i) => (
-              <div key={it.id || i} className="miniLine" style={{ gridTemplateColumns: "1.3fr 100px 1.7fr 0.9fr 1fr 74px 30px" }}>
+              <div key={it.id || i} className="miniLine" style={{ gridTemplateColumns: "minmax(0,1fr) 140px 130px 80px 30px", paddingBottom: 10, borderBottom: "1px solid var(--line, #e2e8f0)" }}>
                 <input value={it.label || ""} onChange={(e) => setCk(i, { label: e.target.value })} placeholder="Engine oil" />
+                <select value={sideOf(it, [it])} onChange={(e) => setCk(i, { side: e.target.value })} title="Who checks it">
+                  <option value="top">Up top</option>
+                  <option value="pit">Under the car</option>
+                </select>
                 <select value={it.kind || "choice"} onChange={(e) => setCk(i, { kind: e.target.value })} title="How it's answered">
                   <option value="choice">Choices</option>
                   <option value="text">Typed</option>
                   <option value="depth">Tire depth</option>
                   <option value="pressure">Tire pressure (F/R)</option>
                 </select>
-                <input
-                  value={Array.isArray(it.options) ? it.options.join(", ") : it.options || ""}
-                  onChange={(e) => setCk(i, { options: e.target.value })}
-                  placeholder={(it.kind || "choice") === "choice" ? "Checked OK, Added, Replaced" : ""}
-                  title="Choices, comma separated"
-                  disabled={(it.kind || "choice") !== "choice"}
-                />
-                <input value={it.value || ""} onChange={(e) => setCk(i, { value: e.target.value })} placeholder="Starts at" title="What it starts at" />
-                <input
-                  value={it.auto || ""}
-                  onChange={(e) => setCk(i, { auto: e.target.value })}
-                  placeholder="Replaced when the ticket has…"
-                  title="Words on a ticket line that mean this was replaced"
-                  disabled={(it.kind || "choice") !== "choice"}
-                />
                 <input
                   inputMode="decimal"
                   value={it.recommendPrice == null || Number(it.recommendPrice) === 0 ? "" : it.recommendPrice}
@@ -778,6 +769,23 @@ export function DeskSettings({ cfg, saveCfg, flash, roster, saveRoster, shop }) 
                 <button className="lineX" onClick={() => set("checklist")(d.checklist.filter((_, k) => k !== i))} aria-label="Remove">
                   ✕
                 </button>
+                <div style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "minmax(0,1.6fr) minmax(0,0.9fr) minmax(0,1.1fr)", gap: 8 }}>
+                  <input
+                    value={Array.isArray(it.options) ? it.options.join(", ") : it.options || ""}
+                    onChange={(e) => setCk(i, { options: e.target.value })}
+                    placeholder={(it.kind || "choice") === "choice" ? "Checked OK, Added, Replaced" : ""}
+                    title="Choices, comma separated"
+                    disabled={(it.kind || "choice") !== "choice"}
+                  />
+                  <input value={it.value || ""} onChange={(e) => setCk(i, { value: e.target.value })} placeholder="Starts at" title="What it starts at" />
+                  <input
+                    value={it.auto || ""}
+                    onChange={(e) => setCk(i, { auto: e.target.value })}
+                    placeholder="Replaced when the ticket has…"
+                    title="Words on a ticket line that mean this was replaced"
+                    disabled={(it.kind || "choice") !== "choice"}
+                  />
+                </div>
               </div>
             ))}
           </div>

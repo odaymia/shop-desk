@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bayChecklistView, setBayValue, confirmRest, bayRecord, adoptBayChecklist, bayProgress, bayNote, isChecked } from "../src/lib/bayChecklist.js";
+import { bayChecklistView, setBayValue, confirmRest, bayRecord, adoptBayChecklist, bayProgress, bayNote, isChecked, hasOpenFindings, deskChecklist, bayWarnings } from "../src/lib/bayChecklist.js";
 
 const cfgItems = [
   { id: "oilFilter", label: "Oil filter", kind: "choice", options: ["Replaced", "Checked OK"], value: "Checked OK", auto: "oil filter" },
@@ -69,7 +69,7 @@ test("the desk takes in the bay's record once, and again only when the bay saves
   const got = adoptBayChecklist(o, rec, cfgItems, {});
   assert.deepEqual([got.at, got.byId, got.bay.done, got.bay.total], [1000, "t9", 2, 4]);
   assert.equal(got.items.find((i) => i.id === "washer").value, "Full");
-  assert.equal(bayNote(got), "Being filled at the bay · 2 of 4 checked");
+  assert.equal(bayNote(got), "Up top: 2 of 4 checked");
   const after = { ...o, checklist: got };
   assert.equal(adoptBayChecklist(after, rec, cfgItems, {}), null); // already taken
   assert.equal(adoptBayChecklist(after, { ...rec, orderId: "other" }, cfgItems, {}), null);
@@ -88,6 +88,82 @@ test("when the desk fills the checklist after the bay, the bay shows the desk's 
   assert.equal(v.source, "desk");
   assert.equal(v.items.find((i) => i.id === "washer").value, "Added"); // the desk's, not the bay's older tap
   assert.deepEqual(bayProgress(v.items, v.confirmed), { done: 4, total: 4 });
-  assert.equal(bayNote({ bay: { done: 4, total: 4 } }), "Filled at the bay · all checked");
+  assert.equal(bayNote({ bay: { done: 4, total: 4 } }), "Up top: all checked");
   assert.equal(bayNote({ at: 1, items: [] }), "");
+});
+
+/* ---- up top and under the car ---- */
+const twoSides = [
+  ...cfgItems,
+  { id: "rearDiff", label: "Rear diff fluid", kind: "choice", options: ["At your request", "Level OK", "N/A"], value: "At your request", auto: "rear diff" },
+  { id: "oilLeaks", label: "Oil leaks", side: "pit", kind: "choice", options: ["None seen", "Leak seen"], value: "", auto: "" },
+  { id: "oilPan", label: "Oil pan", side: "pit", kind: "choice", options: ["OK", "Damaged"], value: "", auto: "" },
+];
+const sideView = (o, rec, side) => bayChecklistView({ order: o, rec, cfgItems: twoSides, parts: {}, prior: null, skipServices: [], side });
+const adopt = (o, rec, side) => adoptBayChecklist(o, rec, twoSides, {}, { side, skipServices: [], prior: null });
+
+test("each tech gets their own part: the rear diff and the problem items are under the car", () => {
+  assert.deepEqual(sideView(order(), null, "top").items.map((i) => i.id), ["oilFilter", "wipers", "washer", "lfDepth"]);
+  const pit = sideView(order(), null, "pit");
+  assert.deepEqual(pit.items.map((i) => [i.id, i.value]), [["rearDiff", "At your request"], ["oilLeaks", ""], ["oilPan", ""]]);
+  assert.deepEqual(bayProgress(pit.items, pit.confirmed), { done: 0, total: 3 });
+});
+
+test("no other problems: what the tech marked stays, the rest take the good answer", () => {
+  let v = setBayValue(sideView(order(), null, "pit"), "oilPan", "Damaged");
+  assert.equal(hasOpenFindings(v, twoSides), true);
+  v = confirmRest(v, twoSides);
+  assert.deepEqual(v.items.map((i) => i.value), ["At your request", "None seen", "Damaged"]);
+  assert.deepEqual(bayProgress(v.items, v.confirmed), { done: 3, total: 3 });
+  assert.equal(hasOpenFindings(v, twoSides), false);
+});
+
+test("two tablets on one car: both land on the ticket, whichever saved or arrived first", () => {
+  const o = order();
+  const topRec = bayRecord(o, setBayValue(sideView(o, null, "top"), "washer", "Full"), { now: 2000, side: "top" });
+  const pitRec = bayRecord(o, setBayValue(sideView(o, null, "pit"), "oilLeaks", "Leak seen"), { now: 1000, side: "pit" });
+  for (const order2 of [[["top", topRec], ["pit", pitRec]], [["pit", pitRec], ["top", topRec]]]) {
+    let t = o;
+    for (const [side, rec] of order2) {
+      const ck = adopt(t, rec, side);
+      assert.ok(ck, `${side} taken in`);
+      t = { ...t, checklist: ck };
+    }
+    const val = (id) => t.checklist.items.find((i) => i.id === id).value;
+    assert.deepEqual([val("washer"), val("oilLeaks"), val("oilPan")], ["Full", "Leak seen", ""]);
+    assert.equal(t.checklist.items.length, 7);
+    assert.equal(bayNote(t.checklist), "Up top: 2 of 4 checked · Under the car: 1 of 3 checked");
+    assert.equal(adopt(t, topRec, "top"), null);
+    assert.equal(adopt(t, pitRec, "pit"), null);
+    // a tablet without the other's record isn't told its own list is done
+    assert.deepEqual(sideView(t, null, "pit").confirmed, ["oilLeaks"]);
+  }
+  // only up top is on the ticket so far: under the car still reads as not started
+  const t1 = { ...o, checklist: adopt(o, topRec, "top") };
+  assert.deepEqual(sideView(t1, null, "pit").confirmed, []);
+  assert.deepEqual(bayWarnings(t1.checklist, twoSides), ["The checklist up top isn't finished: 2 of 4 checked.", "The under-the-car checklist hasn't been started."]);
+});
+
+test("the desk closing its own window doesn't wipe a problem found while it was open", () => {
+  const o = order();
+  const opened = [...sideView(o, null, "top").items, ...sideView(o, null, "pit").items];
+  const pitRec = bayRecord(o, setBayValue(sideView(o, null, "pit"), "oilLeaks", "Leak seen"), { now: 9000, side: "pit" });
+  const current = adopt(o, pitRec, "pit");
+  const edited = opened.map((i) => (i.id === "washer" ? { ...i, value: "Full" } : i));
+  const ck = deskChecklist(current, { opened, items: edited, off: [], now: 5000, byId: "t1" }); // the desk's clock is behind
+  const val = (id) => ck.items.find((i) => i.id === id).value;
+  assert.deepEqual([val("washer"), val("oilLeaks")], ["Full", "Leak seen"]);
+  assert.equal(ck.at, 9001); // so the same tap isn't taken in again over the desk's edit
+  assert.equal(adopt({ ...o, checklist: ck }, pitRec, "pit"), null);
+  // but the desk can change a tech's answer on purpose
+  const ck2 = deskChecklist(current, { opened: current.items, items: current.items.map((i) => (i.id === "oilLeaks" ? { ...i, value: "None seen" } : i)), now: 9500 });
+  assert.equal(ck2.items.find((i) => i.id === "oilLeaks").value, "None seen");
+  // an item nobody answered is still open under the car after the desk saves
+  assert.equal(isChecked(sideView({ ...o, checklist: ck }, null, "pit").items.find((i) => i.id === "oilPan"), ["oilPan"]), false);
+});
+
+test("posting points out what was found", () => {
+  const items = [{ id: "oilLeaks", label: "Oil leaks", kind: "choice", value: "Leak seen" }, { id: "oilPan", label: "Oil pan", kind: "choice", value: "OK" }];
+  assert.deepEqual(bayWarnings({ at: 1, items }, twoSides), ["The checklist found a problem. Make sure the customer knows: Oil leaks: Leak seen."]);
+  assert.deepEqual(bayWarnings(undefined, twoSides), []);
 });
