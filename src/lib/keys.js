@@ -27,6 +27,13 @@ export const jobKey = (id) => JOB_PREFIX + id;
 export const couponKey = (id) => COUPON_PREFIX + id;
 export const orderKey = (id) => ORDER_PREFIX + id;
 
+/* The record tables. Nothing under these is ever deleted (a retired
+   customer or part is marked inactive, a ticket is voided), so a key held
+   on one computer and missing from the cloud can only mean it never got
+   there. The sync check relies on that. */
+export const RECORD_PREFIXES = [CUSTOMER_PREFIX, VEHICLE_PREFIX, PART_PREFIX, VENDOR_PREFIX, JOB_PREFIX, COUPON_PREFIX, ORDER_PREFIX, SPEC_PREFIX];
+export const isRecordKey = (key) => RECORD_PREFIXES.some((p) => String(key).startsWith(p));
+
 /* shared with the time clock; see src/storage/cloud.js for how it's pulled */
 export const ROSTER_KEY = "gac:employees";
 export const SHARED_KEYS = [ROSTER_KEY];

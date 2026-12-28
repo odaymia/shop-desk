@@ -67,6 +67,44 @@ export function useShop(cfg) {
     ref.current = next;
     setData(next);
   }, []);
+  const late = useRef(new Set()); // keys another device changed while the first load was still reading
+
+  /* Fold changed keys into memory. The values are gathered first and the
+     new state is built and committed in one go, so two batches arriving
+     together can't overwrite each other's work. */
+  const applyKeys = useCallback(
+    async (keys, vals) => {
+      const got = [];
+      for (const key of keys) {
+        const table = TABLES.find(([, prefix]) => key.startsWith(prefix));
+        if (!table && key !== COUNTERS_KEY) continue;
+        /* Pull carries the new values on the event; fall back to a read
+           only if they aren't there. On a shop's first sync a batch can be
+           a thousand keys, so re-reading each one would double the work
+           that already just landed in IndexedDB. */
+        got.push([key, table, vals && key in vals ? vals[key] : await sGet(key, null)]);
+      }
+      if (!got.length) return;
+      const next = { ...ref.current };
+      const cloned = {}; // clone each table map once per batch, not once per key
+      for (const [key, table, v] of got) {
+        if (!table) {
+          next.counters = v || {};
+          continue;
+        }
+        const [name, prefix] = table;
+        if (!cloned[name]) {
+          next[name] = { ...next[name] };
+          cloned[name] = true;
+        }
+        const id = key.slice(prefix.length);
+        if (v) next[name][id] = v;
+        else delete next[name][id];
+      }
+      commit(next);
+    },
+    [commit]
+  );
 
   /* First load. A full shop is tens of thousands of records; reading them
      all before showing anything froze the tab for many seconds. So load a
@@ -96,47 +134,34 @@ export function useShop(cfg) {
       }
       acc.counters = (await sGet(COUNTERS_KEY, null)) || {};
       acc.loaded = true;
-      if (alive) commit(snapshot());
+      if (!alive) return;
+      commit(snapshot());
+      /* what arrived from the cloud during the load: read it fresh */
+      const held = [...late.current];
+      late.current.clear();
+      if (held.length) await applyKeys(held, null);
     })();
     return () => {
       alive = false;
     };
-  }, [commit]);
+  }, [commit, applyKeys]);
 
-  /* another device changed something: re-read just those keys */
+  /* Another device changed something: patch just those keys. While the
+     first load is still reading, hold them instead: the load commits whole
+     tables as it goes and would wipe out anything patched in underneath it
+     (which is how a computer opened after an import on another one could
+     show only part of it until the next refresh). */
   useEffect(
     () =>
-      cloud.subscribe(async (e) => {
+      cloud.subscribe((e) => {
         if (e.type !== "data") return;
-        /* Pull carries the new values on the event; fall back to a read
-           only if they aren't there. On a shop's first sync this batch can
-           be a thousand keys, so re-reading each one would double the work
-           that already just landed in IndexedDB. */
-        const vals = e.values || null;
-        const valueFor = async (key) => (vals && key in vals ? vals[key] : await sGet(key, null));
-        let next = null;
-        const cloned = {}; // clone each table map once per batch, not once per key
-        for (const key of e.keys || []) {
-          for (const [name, prefix] of TABLES) {
-            if (!key.startsWith(prefix)) continue;
-            const v = await valueFor(key);
-            next = next || { ...ref.current };
-            if (!cloned[name]) {
-              next[name] = { ...next[name] };
-              cloned[name] = true;
-            }
-            const id = key.slice(prefix.length);
-            if (v) next[name][id] = v;
-            else delete next[name][id];
-          }
-          if (key === COUNTERS_KEY) {
-            next = next || { ...ref.current };
-            next.counters = (await valueFor(COUNTERS_KEY)) || {};
-          }
+        if (!ref.current.loaded) {
+          for (const key of e.keys || []) late.current.add(key);
+          return;
         }
-        if (next) commit(next);
+        applyKeys(e.keys || [], e.values || null);
       }),
-    [commit]
+    [applyKeys]
   );
 
   /* generic upsert: assigns an id, stamps updatedAt, writes, patches state */

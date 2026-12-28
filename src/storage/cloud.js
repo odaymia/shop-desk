@@ -20,7 +20,8 @@
    Nothing in here touches React. The storage module wires it up. */
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../lib/cloudConfig.js";
-import { SHARED_KEYS } from "../lib/keys.js";
+import { SHARED_KEYS, isRecordKey } from "../lib/keys.js";
+import { pullPages, tsCmp, tsBack, sameJson, planRepair } from "../lib/syncPull.js";
 
 const configured = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
 const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -28,6 +29,8 @@ const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : nu
 const OUTBOX_KEY = "_cloud:outbox";
 const SHOP_KEY = "_cloud:shop";
 const SYNC_KEY = "_cloud:sync";
+const CHECK_KEY = "_cloud:check"; // the last full check: { v, at, checked, downloaded, uploaded }
+const CHECK_VERSION = 2; // bump to make every computer run the full check once more
 const EPOCH = "1970-01-01T00:00:00Z";
 const PAGE = 1000;
 const OWN_PREFIX = "sd:";
@@ -63,6 +66,18 @@ const isNetworkError = (e) =>
   (typeof navigator !== "undefined" && !navigator.onLine) ||
   /fetch|network|load failed|timed? ?out/i.test(String(e?.message || e));
 const isAuthError = (e) => /jwt|expired|invalid token|not authenticated|401/i.test(String(e?.message || e)) || e?.status === 401;
+/* The server answered, but only "not right now": busy, timed out, too many
+   requests. Worth another try; nothing is wrong with the change itself. */
+const isTransient = (e) =>
+  e?.status === 408 ||
+  e?.status === 429 ||
+  e?.status === 502 ||
+  e?.status === 503 ||
+  e?.status === 504 ||
+  /^(08|40|53|57)/.test(String(e?.code || "")) ||
+  /timeout|timed out|too many|rate limit|temporarily|overloaded/i.test(String(e?.message || ""));
+/* a Supabase error, with the HTTP status kept so the checks above can see it */
+const fail = (error, status) => Object.assign(new Error(error?.message || String(error)), { code: error?.code, status: status || error?.status || error?.statusCode });
 
 /* The sign-in token normally renews itself. When it hasn't (the tab sat
    in the background, the computer slept), renew it once and retry; if
@@ -102,6 +117,9 @@ const state = {
   pending: 0,
   lastSync: null,
   syncing: false,
+  checking: false, // the full check is running
+  checkProgress: 0, // records compared so far
+  lastCheck: null, // { at, checked, downloaded, uploaded } from the last full check
   error: "",
   needsSignIn: false,
 };
@@ -182,17 +200,17 @@ async function push(item) {
   const shop_id = state.shopId;
   if (item.kind === "kv") {
     const q = supabase.from("kv");
-    const { error } =
+    const { error, status } =
       item.op === "del"
         ? await q.delete().match({ shop_id, key: item.key })
         : await q.upsert({ shop_id, key: item.key, value: item.value });
-    if (error) throw error;
+    if (error) throw fail(error, status);
   } else if (item.kind === "portal") {
-    const { error } = await supabase.from("customer_portal").upsert({ shop_id, customer_id: item.customerId, email: item.email || null, phone: item.phone || null, data: item.data });
-    if (error) throw error;
+    const { error, status } = await supabase.from("customer_portal").upsert({ shop_id, customer_id: item.customerId, email: item.email || null, phone: item.phone || null, data: item.data });
+    if (error) throw fail(error, status);
   } else if (item.kind === "shopPublic") {
-    const { error } = await supabase.from("shop_public").upsert({ shop_id, data: item.data });
-    if (error) throw error;
+    const { error, status } = await supabase.from("shop_public").upsert({ shop_id, data: item.data });
+    if (error) throw fail(error, status);
 
   } else if (item.kind === "media") {
     const bucket = supabase.storage.from("media");
@@ -201,7 +219,7 @@ async function push(item) {
       item.op === "del"
         ? await bucket.remove([path])
         : await bucket.upload(path, dataUrlToBlob(item.value), { upsert: true });
-    if (error) throw error;
+    if (error) throw fail(error);
   }
 }
 
@@ -212,12 +230,20 @@ async function pushBatch(items) {
   const shop_id = state.shopId;
   const rows = new Map();
   for (const it of items) rows.set(it.key, { shop_id, key: it.key, value: it.value });
-  const { error } = await supabase.from("kv").upsert([...rows.values()]);
-  if (error) throw error;
+  const { error, status } = await supabase.from("kv").upsert([...rows.values()]);
+  if (error) throw fail(error, status);
 }
 
 let flushing = false;
 let retryTimer = null;
+let solo = 0; // how many changes at the front of the queue go up one at a time
+let busyItem = null; // the change the server last said "not now" to, and how often
+let busyTries = 0;
+function retryLater(message) {
+  setState({ error: message });
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(flush, 15000);
+}
 async function flush() {
   if (!state.linked || flushing || !outbox.length) return;
   flushing = true;
@@ -226,35 +252,46 @@ async function flush() {
     while (outbox.length) {
       const item = outbox[0];
       let n = 1;
-      if (item.kind === "kv" && item.op === "put") {
+      if (!solo && item.kind === "kv" && item.op === "put") {
         while (n < outbox.length && n < BATCH && outbox[n].kind === "kv" && outbox[n].op === "put") n++;
       }
+      const send = () => (n > 1 ? pushBatch(outbox.slice(0, n)) : push(item));
       try {
         try {
-          if (n > 1) await pushBatch(outbox.slice(0, n));
-          else await push(item);
+          await send();
         } catch (e) {
           if (!isAuthError(e) || !(await renewSession())) throw e;
-          if (n > 1) await pushBatch(outbox.slice(0, n));
-          else await push(item);
+          await send();
         }
       } catch (e) {
         if (isAuthError(e)) return; // renewal failed; the state says to sign in again
-        if (isNetworkError(e)) {
-          setState({ error: "Offline — changes will upload when the connection is back" });
-          clearTimeout(retryTimer);
-          retryTimer = setTimeout(flush, 15000);
-          return;
+        if (isNetworkError(e)) return retryLater("Offline — changes will upload when the connection is back");
+        /* Busy or timed out: the changes are fine, so they wait. Dropping
+           them here is how an import could finish on one computer and
+           never reach the others. */
+        if (isTransient(e)) {
+          busyTries = busyItem === item ? busyTries + 1 : 1;
+          busyItem = item;
+          if (n > 1 && busyTries >= 3) solo = n; // perhaps the batch is the problem: next try goes one at a time
+          return retryLater("The cloud is busy — changes will upload in a moment");
+        }
+        /* The server refused a batch. One bad record must not take the
+           other 199 down with it: send this stretch one at a time and
+           drop only the one it won't take. */
+        if (n > 1) {
+          solo = n;
+          continue;
         }
         /* a change the server refuses would block everything behind it forever */
         console.error("cloud rejected a change, dropping it", item, e);
-        setState({ error: `Cloud rejected a change: ${e.message || e}` });
+        setState({ error: `Cloud rejected a change${item.key ? ` to ${item.key}` : ""}: ${e.message || e}` });
       }
+      if (solo) solo--;
       outbox.splice(0, n);
       persistOutboxSoon();
       emitPendingSoon();
     }
-    if (/Offline/.test(state.error)) setState({ error: "" });
+    if (/Offline|cloud is busy/.test(state.error)) setState({ error: "" });
   } finally {
     flushing = false;
     persistOutboxSoon();
@@ -272,6 +309,54 @@ function schedulePull(ms = 400) {
 }
 /* only our keys and the shared ones; the clock's punches stay on the clock */
 const keyFilter = [`key.like.${OWN_PREFIX}%`, ...SHARED_KEYS.map((k) => `key.eq.${k}`)].join(",");
+const yieldToTab = () => new Promise((r) => setTimeout(r)); // so a big sync never freezes the tab
+
+/* One page of this shop's rows, in (updated_at, key) order, answering
+   either question pullPages asks (see src/lib/syncPull.js). */
+const kvPage = (columns) => async ({ after, tie }) => {
+  let q = supabase.from("kv").select(columns).eq("shop_id", state.shopId).or(keyFilter);
+  q = tie ? q.eq("updated_at", tie.at).gt("key", tie.key) : q.gt("updated_at", after);
+  const { data, error, status } = await q.order("updated_at").order("key").limit(PAGE);
+  if (error) throw fail(error, status);
+  return data || [];
+};
+/* does this computer already hold exactly this value? */
+async function sameLocally(key, value) {
+  try {
+    const r = await local.get(key);
+    if (!r || r.value == null) return value == null;
+    return sameJson(JSON.parse(r.value), value);
+  } catch {
+    return false;
+  }
+}
+/* fold a batch of cloud rows into the local store; returns how many changed */
+async function applyRows(rows, skip) {
+  const keys = [];
+  const values = {};
+  for (const r of rows) {
+    if (skip.has(r.key)) continue; // a newer change of ours is waiting to upload
+    if (await sameLocally(r.key, r.value)) continue; // nothing new (usually our own write coming back)
+    await applyRemote(r.key, r.value);
+    keys.push(r.key);
+    values[r.key] = r.value ?? null;
+  }
+  /* Carry the values on the event so listeners don't have to read each key
+     back out of IndexedDB — on a shop's first sync a page holds a thousand. */
+  if (keys.length) emit("data", { keys, values });
+  return keys.length;
+}
+
+/* A row's timestamp is taken when its write starts, but the row only shows
+   up once the write finishes. So while another computer is mid-upload, a
+   row can appear with a timestamp EARLIER than ones already seen here. To
+   catch those, each pull looks back a little before its high-water mark
+   until things have been quiet for a while; rows already held are skipped
+   by applyRows, so the look-back costs almost nothing. */
+const OVERLAP_MS = 30000;
+let settled = false; // true once a look-back pull, run after a quiet spell, found nothing newer
+let lastAdvanceAt = Date.now(); // when a pull last saw something newer
+
 async function pull() {
   if (!state.linked) return;
   if (pulling) {
@@ -279,43 +364,34 @@ async function pull() {
     return;
   }
   pulling = true;
+  const startedAt = Date.now();
+  const lookBack = !settled;
+  let advanced = false;
   try {
     const sync = await lget(SYNC_KEY, { kv: EPOCH });
     const skipKv = pendingKvKeys();
-    let since = sync.kv;
-    for (;;) {
-      const { data, error } = await supabase
-        .from("kv")
-        .select("key,value,updated_at")
-        .eq("shop_id", state.shopId)
-        .or(keyFilter)
-        .gt("updated_at", since)
-        .order("updated_at")
-        .limit(PAGE);
-      if (error) throw error;
-      /* Carry the values on the event so listeners don't have to read each
-         key back out of IndexedDB — on a shop's first sync this page could
-         hold a thousand records. */
-      const keys = [];
-      const values = {};
-      for (const r of data) {
-        since = r.updated_at;
-        if (skipKv.has(r.key)) continue;
-        await applyRemote(r.key, r.value);
-        keys.push(r.key);
-        values[r.key] = r.value ?? null;
-      }
-      /* Save progress after every page. A shop's first sync is tens of
-         thousands of rows; persisting only at the end meant a reload
-         partway through re-downloaded the whole shop from scratch, which
-         is what dragged the counter PC to a crawl. Now an interrupted
-         sync resumes where it left off. */
-      sync.kv = since;
-      await lset(SYNC_KEY, sync);
-      if (keys.length) emit("data", { keys, values });
-      if (data.length < PAGE) break;
-      await new Promise((r) => setTimeout(r)); // yield so a big first sync never freezes the tab
-    }
+    await pullPages({
+      from: lookBack ? tsBack(sync.kv, OVERLAP_MS) : sync.kv,
+      page: PAGE,
+      fetchPage: kvPage("key,value,updated_at"),
+      pause: yieldToTab,
+      onPage: async (rows) => {
+        await applyRows(rows, skipKv);
+        /* Save progress after every page. A shop's first sync is tens of
+           thousands of rows; persisting only at the end meant a reload
+           partway through re-downloaded the whole shop from scratch. */
+        const last = rows[rows.length - 1].updated_at;
+        if (tsCmp(last, sync.kv) > 0) {
+          sync.kv = last;
+          advanced = true;
+          await lset(SYNC_KEY, sync);
+        }
+      },
+    });
+    if (advanced) {
+      settled = false;
+      lastAdvanceAt = Date.now();
+    } else if (lookBack && startedAt - lastAdvanceAt >= OVERLAP_MS) settled = true;
     setState({ lastSync: Date.now(), error: /Offline|Sync error/.test(state.error) ? "" : state.error });
   } catch (e) {
     if (isAuthError(e)) {
@@ -333,9 +409,125 @@ async function pull() {
   }
 }
 
+/* ---------- the full check ---------- */
+/* Compare everything this computer holds against the cloud, record by
+   record, and repair both ways: fetch what is missing or different here,
+   send up records the cloud never received. For most of the shop only
+   keys and dates are compared (a few megabytes); full records are fetched
+   for the ones that differ and for everything the cloud changed in the
+   last RECENT_DAYS, where a stale copy is most likely. Runs once on each
+   computer after an update that bumps CHECK_VERSION, and from the button
+   in Settings. */
+const RECENT_DAYS = 90;
+async function localStamps() {
+  const out = new Map();
+  const add = (key, raw) => {
+    if (!isOurs(key) || keyKind(key) !== "kv") return;
+    let stamp = null;
+    try {
+      const v = JSON.parse(raw);
+      stamp = v && typeof v === "object" && !Array.isArray(v) ? Number(v.updatedAt) || null : null;
+    } catch {
+      /* unreadable here: let the cloud's copy replace it */
+    }
+    out.set(key, stamp);
+  };
+  if (local.getAllPage) {
+    let after = null;
+    for (;;) {
+      const r = await local.getAllPage(OWN_PREFIX, after, 4000);
+      const keys = (r && r.keys) || [];
+      for (let i = 0; i < keys.length; i++) add(keys[i], r.values[i]);
+      if (keys.length < 4000) break;
+      after = keys[keys.length - 1];
+      await yieldToTab();
+    }
+  } else {
+    const r = await local.list(OWN_PREFIX);
+    for (const key of (r && r.keys) || []) {
+      const got = await local.get(key);
+      if (got && got.value != null) add(key, got.value);
+    }
+  }
+  for (const key of SHARED_KEYS) {
+    const got = await local.get(key);
+    if (got && got.value != null) add(key, got.value);
+  }
+  return out;
+}
+
+let checkRun = null;
+function checkEverything() {
+  if (!state.linked) return Promise.resolve(null);
+  if (!checkRun) {
+    checkRun = runCheck().finally(() => {
+      checkRun = null;
+    });
+  }
+  return checkRun;
+}
+async function runCheck() {
+  setState({ checking: true, checkProgress: 0 });
+  try {
+    const stamps = await localStamps();
+    const cloudRows = [];
+    await pullPages({
+      from: EPOCH,
+      page: PAGE,
+      fetchPage: kvPage("key,updated_at,u:value->updatedAt"),
+      pause: yieldToTab,
+      onPage: (rows) => {
+        for (const r of rows) cloudRows.push({ key: r.key, u: r.u, at: r.updated_at });
+        setState({ checkProgress: cloudRows.length });
+      },
+    });
+    const plan = planRepair({ cloudRows, localStamps: stamps, pending: pendingKvKeys(), isRecord: isRecordKey, recentSince: Date.now() - RECENT_DAYS * 86400000 });
+
+    let downloaded = 0;
+    for (let i = 0; i < plan.download.length; i += 100) {
+      const { data, error, status } = await supabase.from("kv").select("key,value").eq("shop_id", state.shopId).in("key", plan.download.slice(i, i + 100));
+      if (error) throw fail(error, status);
+      downloaded += await applyRows(data || [], pendingKvKeys());
+      await yieldToTab();
+    }
+    let uploaded = 0;
+    for (const key of plan.upload) {
+      const value = await lget(key, null);
+      if (value == null) continue;
+      enqueue({ kind: "kv", op: "put", key, value }, true);
+      uploaded++;
+    }
+    if (uploaded) flush();
+
+    const lastCheck = { v: CHECK_VERSION, at: Date.now(), checked: cloudRows.length, downloaded, uploaded };
+    await lset(CHECK_KEY, lastCheck);
+    setState({ lastCheck, error: /Sync error|check couldn't finish/.test(state.error) ? "" : state.error });
+    return lastCheck;
+  } catch (e) {
+    if (isAuthError(e)) await renewSession();
+    else {
+      if (!isNetworkError(e)) console.error("cloud check failed", e);
+      setState({ error: isNetworkError(e) ? "Offline — the check couldn't finish. It runs again when the connection is back." : `The check couldn't finish: ${e.message || e}` });
+    }
+    return null;
+  } finally {
+    setState({ checking: false });
+  }
+}
+/* once per computer for each CHECK_VERSION; tried again later if it couldn't finish */
+let checkRetryAt = 0;
+async function checkOnce() {
+  if (!state.linked || !state.online || checkRun || Date.now() < checkRetryAt) return;
+  const last = await lget(CHECK_KEY, null);
+  if (last && last.v === CHECK_VERSION) return;
+  /* reading the whole local store isn't free: after a failure, wait a while */
+  if (!(await checkEverything())) checkRetryAt = Date.now() + 10 * 60000;
+}
+
 /* ---------- live updates + loops ---------- */
 let channel = null;
 let pollTimer = null;
+let checkTimer = null;
 function start() {
   setState({ linked: true });
   if (!channel) {
@@ -346,15 +538,21 @@ function start() {
         const key = (p.new && p.new.key) || (p.old && p.old.key) || "";
         if (!key || isOurs(key)) schedulePull();
       })
-      .subscribe();
+      /* (re)connected: anything that changed while the line was down
+         arrived with no notice, so go and look */
+      .subscribe((status) => status === "SUBSCRIBED" && schedulePull());
   }
   clearInterval(pollTimer);
   pollTimer = setInterval(() => {
     flush();
     pull();
+    checkOnce();
   }, 60000);
   flush();
   pull();
+  /* the one-time full check waits until the app has finished opening */
+  clearTimeout(checkTimer);
+  checkTimer = setTimeout(checkOnce, 15000);
 }
 function stop() {
   setState({ linked: false });
@@ -363,6 +561,7 @@ function stop() {
     channel = null;
   }
   clearInterval(pollTimer);
+  clearTimeout(checkTimer);
 }
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
@@ -392,7 +591,8 @@ async function init(backend, apply, opts = {}) {
   local = backend;
   applyRemote = apply;
   outbox = await lget(OUTBOX_KEY, []);
-  setState({ pending: outbox.length });
+  const lastCheck = await lget(CHECK_KEY, null);
+  setState({ pending: outbox.length, lastCheck: lastCheck && lastCheck.at ? lastCheck : null });
   if (opts.demo || !configured) return; // demo mode stays local, never syncs
   const shop = await lget(SHOP_KEY, null);
   const {
@@ -436,7 +636,10 @@ async function linkShop() {
   }
   await lset(SHOP_KEY, { id, name });
   await lset(SYNC_KEY, { kv: EPOCH });
-  setState({ shopId: id, shopName: name });
+  /* a computer joining now downloads and uploads everything anyway, so it
+     has nothing for the one-time full check to find */
+  await lset(CHECK_KEY, { v: CHECK_VERSION, at: null });
+  setState({ shopId: id, shopName: name, lastCheck: null });
   await uploadEverything(cloudHas);
   start();
 }
@@ -848,6 +1051,7 @@ export const cloud = {
     flush();
     pull();
   },
+  checkEverything,
   recordWrite,
   recordDelete,
   fetchMedia,

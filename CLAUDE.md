@@ -43,6 +43,7 @@ src/lib/keys.js            storage key layout
 src/storage/index.js       the storage module (sGet/sSet/sDel/sList/sGetAll)
 src/storage/indexeddb.js   IndexedDB backend (database "shopDesk")
 src/storage/cloud.js       Supabase sync: outbox, pull, realtime, sign-in
+src/lib/syncPull.js        sync paging and the full check's plan — pure, tested
 supabase/schema.sql        shared schema; identical to the time clock's copy
 tests/                     node:test files, `npm test`
 ```
@@ -148,6 +149,18 @@ When signed in to a shop, writes are queued and mirrored to Supabase, and
 changes from other devices are pulled (realtime plus a 60s poll). One
 storage module; everything goes through it. Do not scatter IndexedDB or
 Supabase calls through the app.
+
+The pull pages by `(updated_at, key)`, never by `updated_at` alone: rows
+uploaded together share one timestamp, and paging on the timestamp skips
+the rest of a group when a page fills partway through it (this lost
+imported records on other computers). The paging, the look-back for rows
+that commit late, and the full check's plan are pure functions in
+`src/lib/syncPull.js` with tests; keep them there. Settings → Data →
+"Check everything" compares a computer with the cloud and repairs both
+ways; bump `CHECK_VERSION` in `cloud.js` to make every computer run it once.
+An upload the server answers "busy" to is retried, never dropped, and a
+refused batch is resent one record at a time so one bad record can't take
+the rest with it. Deletes are not pulled by other devices (pre-existing).
 
 Key layout — one key per record, all routed to the `kv` table:
 

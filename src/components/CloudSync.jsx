@@ -2,6 +2,14 @@ import { useState } from "react";
 import { useCloud } from "../hooks/useCloud.js";
 import { cloud } from "../storage/index.js";
 import { fmtTime } from "../lib/time.js";
+import { repairSummary } from "../lib/syncPull.js";
+
+/* "today at 3:14 PM" / "Dec 28 at 3:14 PM" */
+const whenText = (at) => {
+  const d = new Date(at);
+  const today = d.toDateString() === new Date().toDateString();
+  return `${today ? "today" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} at ${fmtTime(d)}`;
+};
 
 /* Sign in / status panel for cloud sync. Used in Settings and, in compact
    form, on the first-run Setup screen for a second device. */
@@ -70,9 +78,28 @@ export function CloudSync({ compact }) {
           · {s.lastSync ? `last checked ${fmtTime(new Date(s.lastSync))}` : "not synced yet"}
         </p>
         {s.error && <p className="fldErr">{s.error}</p>}
+        {s.checking ? (
+          <p className="muted">
+            Comparing this computer with the cloud… {s.checkProgress ? `${s.checkProgress.toLocaleString()} records so far` : ""}
+          </p>
+        ) : (
+          s.lastCheck && (
+            <p className="muted">
+              Full check {whenText(s.lastCheck.at)}. {repairSummary(s.lastCheck)}
+            </p>
+          )
+        )}
         <div className="fldRow">
           <button className="btn" onClick={() => cloud.syncNow()} disabled={s.syncing}>
             {s.syncing ? "Syncing…" : "Sync now"}
+          </button>
+          <button
+            className="btn"
+            onClick={() => cloud.checkEverything()}
+            disabled={s.checking || !s.online}
+            title="Compares every record on this computer with the cloud and fixes anything missing on either side"
+          >
+            {s.checking ? "Checking…" : "Check everything"}
           </button>
           <button
             className="btn ghost"
