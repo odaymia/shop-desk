@@ -1,8 +1,10 @@
 /* Checking a mailing address before a postcard is paid for. Where the shop
    has its own USPS address checking set up (the "address" Edge Function),
-   the Postal Service is asked directly. Otherwise Lob (who prints and mails
-   the cards) asks the Postal Service's records through the "mail" function.
-   Both answers are turned into the same record and judged the same way.
+   the Postal Service is asked directly and nobody else: USPS delivers the
+   card, so its answer is the one that counts. A shop without USPS checking
+   has Lob (who prints and mails the cards) ask the Postal Service's records
+   through the "mail" function instead. Both answers are turned into the
+   same record and judged the same way.
    Pure: no React, no storage (uspsRound is handed the function that asks).
 
    The answer is kept on the customer (`mailCheck`) with the address it was
@@ -67,15 +69,10 @@ export const uspsQuery = (to) => ({ street: [to.address_line1, to.address_line2]
 /* What USPS said about one address (fromUsps in src/lib/uspsAddress.js) →
    the same kind of answer Lob gives, or null when USPS gave no verdict.
    USPS's delivery-point verdict: Y it has the address, D the building but
-   the unit number is missing, S the building but not that unit, N nothing.
-
-   `doubt` marks "USPS found nothing". That is usually a bad address, but it
-   is also what comes back when USPS can't make sense of how the address
-   was written, so the caller gets a second opinion where it can before a
-   card is held back for it. */
+   the unit number is missing, S the building but not that unit, N nothing. */
 export function itemFromUsps(id, result) {
   if (!result || result.busy) return null;
-  if (!result.found || result.dpv === "N") return { id, ok: true, deliverability: "undeliverable", vacant: false, by: "usps", doubt: true };
+  if (!result.found || result.dpv === "N") return { id, ok: true, deliverability: "undeliverable", vacant: false, by: "usps" };
   const d = { Y: "deliverable", D: "deliverable_missing_unit", S: "deliverable_incorrect_unit" }[result.dpv];
   if (!d) return null;
   return { id, ok: true, deliverability: d, vacant: !!result.vacant, by: "usps" };
@@ -87,8 +84,8 @@ export function itemFromUsps(id, result) {
    Stops asking as soon as USPS says busy.
 
    → { items, left, busy }: `items` are USPS's answers; `left` are the
-   addresses still wanting an answer from someone else, the ones USPS
-   wasn't asked about or couldn't judge, and the ones it found nothing for. */
+   addresses still without one (not asked because the limit ran out, or
+   USPS couldn't be reached about them). They are asked again next time. */
 export async function uspsRound(asked, verify, { workers = 4, onProgress } = {}) {
   const items = [];
   const left = [];
@@ -102,66 +99,16 @@ export async function uspsRound(asked, verify, { workers = 4, onProgress } = {})
       try {
         r = await verify(uspsQuery(a.to));
       } catch {
-        r = null; // this one couldn't be asked; someone else may know
+        r = null; // this one couldn't be asked
       }
       if (r && r.busy) busy = true;
       const item = itemFromUsps(a.id, r);
       if (item) items.push(item);
-      if (!item || item.doubt) left.push(a);
+      else left.push(a);
       if (onProgress) onProgress(++done, asked.length);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(workers, asked.length)) }, work));
   for (; next < asked.length; next++) left.push(asked[next]);
   return { items, left, busy };
-}
-
-/* USPS's answers with a second round laid over them: where the second
-   round (Lob) has a verdict for an address, it is the one kept. */
-export function mergeChecks(first, second) {
-  const out = new Map((first || []).map((it) => [String(it.id), it]));
-  for (const it of second || []) if (readCheck(it, 0)) out.set(String(it.id), it);
-  return [...out.values()];
-}
-
-/* What to do with a card, given its address check:
-   { state: "ok" | "hold" | "none", text } */
-export function verdict(check) {
-  if (!check) return { state: "none", text: "" };
-  if (check.d === "undeliverable") return { state: "hold", text: "Held: USPS doesn't deliver to this address" };
-  if (check.d === "deliverable_missing_unit") return { state: "hold", text: "Held: it needs an apartment or unit number" };
-  if (check.d === "deliverable_incorrect_unit") return { state: "hold", text: "Held: USPS has the building but not that apartment or unit" };
-  if (check.vacant) return { state: "hold", text: "Held: USPS lists this address as vacant" };
-  return { state: "ok", text: "✓ Address checked" };
-}
-
-/* The customer records to save after a round of checks. `asked` is what
-   toCheck returned, `items` the function's answers. */
-export function applyChecks(customers, asked, items, now = Date.now()) {
-  const byId = new Map((items || []).map((it) => [String(it && it.id), it]));
-  const out = [];
-  for (const a of asked || []) {
-    const rec = readCheck(byId.get(a.id), now);
-    if (!rec) continue;
-    for (const cid of a.customerIds) {
-      const c = (customers || {})[cid];
-      if (c) out.push({ ...c, mailCheck: rec });
-    }
-  }
-  return out;
-}
-
-/* "Checked 42: 38 good, 4 held back, 1 couldn't be checked" */
-export function checkSummary(asked, items) {
-  const byId = new Map((items || []).map((it) => [String(it && it.id), it]));
-  let good = 0;
-  let held = 0;
-  let failed = 0;
-  for (const a of asked || []) {
-    const rec = readCheck(byId.get(a.id), 0);
-    if (!rec) failed++;
-    else if (verdict(rec).state === "hold") held++;
-    else good++;
-  }
-  return { asked: (asked || []).length, good, held, failed };
 }

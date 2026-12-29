@@ -4,7 +4,7 @@ import { Field, Text, Modal, fmtDate } from "./ui.jsx";
 import { duePostcards, renderPostcard, mailOf, DEFAULT_STEPS, STEP_LABELS, PHOTO_LIBRARY, photoOf, OIL_TYPES, couponIdsFor } from "../lib/postcards.js";
 import { cardPhotoUrl } from "../lib/postcards.js";
 import { postcardResults } from "../lib/mailStats.js";
-import { checkFor, toCheck, verdict, applyChecks, checkSummary, readCheck, uspsRound, mergeChecks } from "../lib/mailCheck.js";
+import { checkFor, toCheck, verdict, applyChecks, checkSummary, readCheck, uspsRound } from "../lib/mailCheck.js";
 import { useUspsReady, verifyAddress } from "./addressService.js";
 import { pct } from "../lib/emailStats.js";
 import { fmtMoney } from "../lib/invoice.js";
@@ -294,9 +294,10 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
   const cfgNow = { ...cfg, mail: m };
   const batch = useMemo(() => (mailed ? duePostcards({ cfg: cfgNow, customers: shop.customers, vehicles: shop.vehicles, orders: shop.orders, mailed }) : []), [mailed, shop.customers, shop.vehicles, shop.orders, m.aheadDays, m.steps, cfg.reminderMonths]); // eslint-disable-line react-hooks/exhaustive-deps
   const skipKey = (b) => `${b.customerId}|${b.step}`;
-  /* Address checks: each card's address is checked before it is paid for,
-     with USPS directly where the shop has that set up (Settings → Company
-     info), otherwise with Lob, who asks the Postal Service's records. An
+  /* Address checks: each card's address is checked before it is paid for.
+     Where the shop has USPS checking set up (Settings → Company info) USPS
+     is asked and nobody else: it delivers the card, so its answer is the
+     one that counts. Without it, Lob asks the Postal Service's records. An
      address that can't be delivered to is held back: unticked, and mailed
      only if ticked. */
   const verifyOn = m.verify !== false;
@@ -329,23 +330,10 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
     let items;
     let uspsBusy = false;
     if (usps) {
-      /* USPS first. Lob is asked only about what USPS didn't settle: the
-         ones past USPS's hourly limit, and the ones USPS found nothing for
-         (a second opinion before a card is held back). */
       const round = await uspsRound(asked, verifyAddress, { onProgress: (done, total) => setProgress(`${done} of ${total}`) });
       uspsBusy = round.busy;
-      let second = [];
-      if (round.left.length && canLob) {
-        try {
-          second = await askLob(round.left);
-        } catch (e) {
-          if (!round.items.length) throw e; // nobody answered at all
-          console.error("Lob second check failed", e);
-        }
-      } else if (!round.items.length && round.left.length) {
-        throw new Error(uspsBusy ? "USPS's hourly limit is used up. Try again in an hour." : "USPS didn't answer");
-      }
-      items = mergeChecks(round.items, second);
+      if (!round.items.length) throw new Error(uspsBusy ? "USPS's hourly limit is used up. Try again in an hour." : "USPS didn't answer");
+      items = round.items;
     } else items = await askLob(asked);
     const now = Date.now();
     const byId = new Map(items.map((it) => [String(it.id), it]));
@@ -438,12 +426,20 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
     const failed = [];
     let toMail = chosen;
     let heldNow = 0;
+    let waiting = 0;
     if (verifyOn) {
       /* check what hasn't been checked, then leave out what can't be delivered */
       try {
         const { fresh } = await runCheck(chosen);
         toMail = chosen.filter((b) => picked(b, fresh));
         heldNow = chosen.length - toMail.length;
+        if (usps) {
+          /* a card USPS hasn't answered about yet (its hourly limit ran out)
+             waits for next time rather than going out unchecked */
+          const answered = (b) => !!(fresh.get(b.customerId) || checkFor(shop.customers[b.customerId], b.to));
+          waiting = toMail.filter((b) => !answered(b)).length;
+          toMail = toMail.filter(answered);
+        }
       } catch (e) {
         flash(`Nothing was mailed: the addresses couldn't be checked (${await errText(e)}). Try again, or turn the address check off in the postcard settings to mail without it.`, "out");
         setBusy("");
@@ -467,7 +463,7 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
           failed.push(...(out.failed || []));
         }
       }
-      flash(`${mailedN} postcard${mailedN === 1 ? "" : "s"} on the way${already ? ` · ${already} had already been mailed` : ""}${heldNow ? ` · ${heldNow} held back for an address problem (not charged)` : ""}${failed.length ? ` · ${failed.length} couldn't be mailed (see below)` : ""}`, failed.length || heldNow ? "out" : undefined);
+      flash(`${mailedN} postcard${mailedN === 1 ? "" : "s"} on the way${already ? ` · ${already} had already been mailed` : ""}${heldNow ? ` · ${heldNow} held back for an address problem (not charged)` : ""}${waiting ? ` · ${waiting} not mailed yet: USPS couldn't check ${waiting === 1 ? "that address" : "those addresses"} right now (its hourly limit). Mail again in an hour` : ""}${failed.length ? ` · ${failed.length} couldn't be mailed (see below)` : ""}`, failed.length || heldNow || waiting ? "out" : undefined);
     } catch (e) {
       flash(await errText(e), "out");
     } finally {
@@ -639,7 +635,7 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
         <p className="legalNote" style={{ marginTop: 0 }}>
           <b>Address check:</b> before a card is mailed,{" "}
           {usps
-            ? "its address is checked with USPS, using your shop's own USPS address check. Where USPS finds nothing for an address, Lob is asked as well before the card is held back."
+            ? "its address is checked with USPS, using your shop's own USPS address check."
             : "Lob checks its address against the Postal Service's records."}{" "}
           An address USPS doesn't deliver to, one missing its apartment number, or one
           listed as vacant is held back and not charged; fix it on the customer and it is checked again. Each address is checked once and remembered for six months. It can't tell that someone has

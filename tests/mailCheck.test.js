@@ -70,9 +70,10 @@ test("a USPS answer becomes the same kind of record a Lob answer does", async ()
   assert.equal(itemFromUsps("k", { found: true, dpv: "D" }).deliverability, "deliverable_missing_unit");
   assert.equal(itemFromUsps("k", { found: true, dpv: "S" }).deliverability, "deliverable_incorrect_unit");
   assert.equal(itemFromUsps("k", { found: true, dpv: "Y", vacant: true }).vacant, true);
-  /* nothing found: held, but marked for a second opinion */
-  assert.deepEqual(itemFromUsps("k", { found: false }), { id: "k", ok: true, deliverability: "undeliverable", vacant: false, by: "usps", doubt: true });
-  assert.equal(itemFromUsps("k", { found: true, dpv: "N" }).doubt, true);
+  /* nothing found: USPS doesn't deliver there */
+  assert.deepEqual(itemFromUsps("k", { found: false }), { id: "k", ok: true, deliverability: "undeliverable", vacant: false, by: "usps" });
+  assert.equal(itemFromUsps("k", { found: true, dpv: "N" }).deliverability, "undeliverable");
+  assert.equal(verdict(readCheck(itemFromUsps("k", { found: false }), now)).state, "hold");
   /* no verdict at all: not an answer */
   assert.equal(itemFromUsps("k", { busy: true }), null);
   assert.equal(itemFromUsps("k", { found: true, dpv: "" }), null);
@@ -85,7 +86,7 @@ test("a USPS answer becomes the same kind of record a Lob answer does", async ()
   assert.deepEqual(uspsQuery(to("1015 Sumner Pl", "92021-3456")), { street: "1015 Sumner Pl", city: "El Cajon", state: "CA", zip: "92021-3456" });
 });
 
-test("uspsRound: asks each address once, and hands on what USPS didn't settle", async () => {
+test("uspsRound: asks each address once, and lists the ones still without an answer", async () => {
   const { uspsRound } = await import("../src/lib/mailCheck.js");
   const asked = ["1 Good St", "2 Nounit Ave", "3 Nowhere Rd", "4 Broken Ln", "5 Odd Ct"].map((l) => ({ id: addressKey(to(l)), to: to(l), customerIds: ["c"] }));
   const calls = [];
@@ -103,8 +104,8 @@ test("uspsRound: asks each address once, and hands on what USPS didn't settle", 
   assert.equal(new Set(calls).size, 5);
   assert.equal(out.busy, false);
   assert.deepEqual(out.items.map((i) => i.deliverability).sort(), ["deliverable", "deliverable_missing_unit", "undeliverable"]);
-  /* found nothing, errored, and no verdict: all three still want an answer */
-  assert.deepEqual(out.left.map((a) => a.to.address_line1).sort(), ["3 Nowhere Rd", "4 Broken Ln", "5 Odd Ct"]);
+  /* "found nothing" is an answer; an error or no verdict is not */
+  assert.deepEqual(out.left.map((a) => a.to.address_line1).sort(), ["4 Broken Ln", "5 Odd Ct"]);
   assert.equal(seen[seen.length - 1], "5/5");
 });
 
@@ -119,27 +120,4 @@ test("uspsRound: stops asking once USPS says its hourly limit is used up", async
   assert.equal(out.items.length, 3);
   assert.deepEqual(out.left.map((a) => a.id), ["k3", "k4", "k5", "k6", "k7", "k8", "k9"]);
   assert.deepEqual((await uspsRound([], verify)).left, []);
-});
-
-test("mergeChecks: Lob's second opinion replaces USPS's only where Lob has a verdict", async () => {
-  const { mergeChecks } = await import("../src/lib/mailCheck.js");
-  const first = [
-    { id: "a", ok: true, deliverability: "deliverable", vacant: false, by: "usps" },
-    { id: "b", ok: true, deliverability: "undeliverable", vacant: false, by: "usps", doubt: true },
-    { id: "c", ok: true, deliverability: "undeliverable", vacant: false, by: "usps", doubt: true },
-  ];
-  const second = [
-    { id: "b", ok: true, deliverability: "deliverable", vacant: false }, // USPS couldn't read it; Lob could
-    { id: "c", ok: false, error: "No answer" }, // Lob has nothing: USPS's stands
-    { id: "d", ok: true, deliverability: "deliverable_missing_unit", vacant: false }, // past USPS's limit, Lob only
-  ];
-  const by = new Map(mergeChecks(first, second).map((i) => [i.id, i]));
-  assert.equal(by.get("a").by, "usps");
-  assert.equal(by.get("b").deliverability, "deliverable");
-  assert.equal(by.get("b").by, undefined);
-  assert.equal(by.get("c").deliverability, "undeliverable");
-  assert.equal(by.get("d").deliverability, "deliverable_missing_unit");
-  /* and the summary counts each address once */
-  const asked = ["a", "b", "c", "d", "e"].map((id) => ({ id, customerIds: [] }));
-  assert.deepEqual(checkSummary(asked, mergeChecks(first, second)), { asked: 5, good: 2, held: 2, failed: 1 });
 });
