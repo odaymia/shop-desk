@@ -112,3 +112,45 @@ export async function uspsRound(asked, verify, { workers = 4, onProgress } = {})
   for (; next < asked.length; next++) left.push(asked[next]);
   return { items, left, busy };
 }
+
+/* What to do with a card, given its address check:
+   { state: "ok" | "hold" | "none", text } */
+export function verdict(check) {
+  if (!check) return { state: "none", text: "" };
+  if (check.d === "undeliverable") return { state: "hold", text: "Held: USPS doesn't deliver to this address" };
+  if (check.d === "deliverable_missing_unit") return { state: "hold", text: "Held: it needs an apartment or unit number" };
+  if (check.d === "deliverable_incorrect_unit") return { state: "hold", text: "Held: USPS has the building but not that apartment or unit" };
+  if (check.vacant) return { state: "hold", text: "Held: USPS lists this address as vacant" };
+  return { state: "ok", text: "✓ Address checked" };
+}
+
+/* The customer records to save after a round of checks. `asked` is what
+   toCheck returned, `items` the function's answers. */
+export function applyChecks(customers, asked, items, now = Date.now()) {
+  const byId = new Map((items || []).map((it) => [String(it && it.id), it]));
+  const out = [];
+  for (const a of asked || []) {
+    const rec = readCheck(byId.get(a.id), now);
+    if (!rec) continue;
+    for (const cid of a.customerIds) {
+      const c = (customers || {})[cid];
+      if (c) out.push({ ...c, mailCheck: rec });
+    }
+  }
+  return out;
+}
+
+/* "Checked 42: 38 good, 4 held back, 1 couldn't be checked" */
+export function checkSummary(asked, items) {
+  const byId = new Map((items || []).map((it) => [String(it && it.id), it]));
+  let good = 0;
+  let held = 0;
+  let failed = 0;
+  for (const a of asked || []) {
+    const rec = readCheck(byId.get(a.id), 0);
+    if (!rec) failed++;
+    else if (verdict(rec).state === "hold") held++;
+    else good++;
+  }
+  return { asked: (asked || []).length, good, held, failed };
+}
