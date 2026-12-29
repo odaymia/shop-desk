@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { searchAddresses } from "../lib/addressLookup.js";
-import { useUspsReady } from "./addressService.js";
 
-/* The street-address input. Once the shop has USPS checking set up, this is
-   a plain input: the address is checked against the Postal Service's own
-   records under the form (AddressCheck), and nothing else is asked.
+/* The street-address input. It suggests full addresses as you type from a
+   free map lookup and, on pick, fills street / city / state / ZIP.
+   `onChange` gets the raw text for free typing; `onPick` gets { street,
+   city, state, zip } when a suggestion is chosen. Falls back to a plain
+   input if the lookup is down.
 
-   Until then it suggests full addresses as you type from a free map lookup
-   and, on pick, fills street / city / state / ZIP. `onChange` gets the raw
-   text for free typing; `onPick` gets { street, city, state, zip } when a
-   suggestion is chosen. Falls back to a plain input if the lookup is down. */
+   The suggestions only save typing. The Postal Service has no
+   suggest-as-you-type service, so where the shop has USPS checking set up,
+   whatever ends up in the form (picked or typed) is still checked against
+   USPS's own records under it (AddressCheck), and USPS has the last word. */
 export function AddressField({ value, onChange, onPick, near, placeholder, autoFocus, inputProps }) {
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
@@ -18,14 +19,8 @@ export function AddressField({ value, onChange, onPick, near, placeholder, autoF
   const box = useRef(null);
   const abort = useRef(null);
   const skipNext = useRef(false); // don't re-search the text we just filled in
-  const usps = useUspsReady();
 
   useEffect(() => {
-    if (usps) {
-      setItems([]);
-      setOpen(false);
-      return undefined;
-    }
     if (skipNext.current) {
       skipNext.current = false;
       return;
@@ -56,7 +51,7 @@ export function AddressField({ value, onChange, onPick, near, placeholder, autoF
       }
     }, 350);
     return () => clearTimeout(t);
-  }, [value, near, usps]);
+  }, [value, near]);
 
   useEffect(() => {
     const onDoc = (e) => {
@@ -97,7 +92,7 @@ export function AddressField({ value, onChange, onPick, near, placeholder, autoF
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKey}
         onFocus={() => items.length && setOpen(true)}
-        placeholder={usps ? "Street address" : placeholder || "Start typing the address…"}
+        placeholder={placeholder || "Start typing the address…"}
         autoFocus={autoFocus}
         autoComplete="off"
         {...inputProps}
