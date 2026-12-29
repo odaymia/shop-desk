@@ -4,7 +4,8 @@ import { Field, Text, Modal, fmtDate } from "./ui.jsx";
 import { duePostcards, renderPostcard, mailOf, DEFAULT_STEPS, STEP_LABELS, PHOTO_LIBRARY, photoOf, OIL_TYPES, couponIdsFor } from "../lib/postcards.js";
 import { cardPhotoUrl } from "../lib/postcards.js";
 import { postcardResults } from "../lib/mailStats.js";
-import { checkFor, toCheck, verdict, applyChecks, checkSummary, readCheck } from "../lib/mailCheck.js";
+import { checkFor, toCheck, verdict, applyChecks, checkSummary, readCheck, uspsRound, mergeChecks } from "../lib/mailCheck.js";
+import { useUspsReady, verifyAddress } from "./addressService.js";
 import { pct } from "../lib/emailStats.js";
 import { fmtMoney } from "../lib/invoice.js";
 import { couponText } from "../lib/website.js";
@@ -263,6 +264,7 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
   const [skip, setSkip] = useState(new Set());
   const [force, setForce] = useState(new Set()); // held for an address problem, but ticked to mail anyway
   const [busy, setBusy] = useState("");
+  const [progress, setProgress] = useState(""); // "12 of 80" while USPS is being asked
   const [confirm, setConfirm] = useState(false);
   const [editing, setEditing] = useState(false);
   const [view, setView] = useState(0); // which card in the series the preview shows
@@ -292,10 +294,15 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
   const cfgNow = { ...cfg, mail: m };
   const batch = useMemo(() => (mailed ? duePostcards({ cfg: cfgNow, customers: shop.customers, vehicles: shop.vehicles, orders: shop.orders, mailed }) : []), [mailed, shop.customers, shop.vehicles, shop.orders, m.aheadDays, m.steps, cfg.reminderMonths]); // eslint-disable-line react-hooks/exhaustive-deps
   const skipKey = (b) => `${b.customerId}|${b.step}`;
-  /* Address checks: each card's address is checked with Lob (who asks the
-     Postal Service's records) before it is paid for. An address that can't
-     be delivered to is held back: unticked, and mailed only if ticked. */
+  /* Address checks: each card's address is checked before it is paid for,
+     with USPS directly where the shop has that set up (Settings → Company
+     info), otherwise with Lob, who asks the Postal Service's records. An
+     address that can't be delivered to is held back: unticked, and mailed
+     only if ticked. */
   const verifyOn = m.verify !== false;
+  const usps = useUspsReady();
+  const canLob = !!(status && status.hasLive);
+  const canCheck = usps || canLob;
   const verdictOf = (b, fresh) => {
     if (!verifyOn) return { state: "none", text: "" };
     return verdict((fresh && fresh.get(b.customerId)) || checkFor(shop.customers[b.customerId], b.to));
@@ -307,15 +314,39 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
   const unchecked = verifyOn ? toCheck(batch, shop.customers).length : 0;
   /* → Map of customerId → the new check, so the caller can act on the
      answers at once, before the saved customers come back around */
+  const askLob = async (list) => {
+    const items = [];
+    for (let i = 0; i < list.length; i += 60) {
+      const out = await cloud.invoke("mail", { action: "verify", addresses: list.slice(i, i + 60).map((a) => ({ id: a.id, to: a.to })) });
+      items.push(...((out && out.results) || []));
+    }
+    return items;
+  };
   const runCheck = async (cards) => {
     const asked = toCheck(cards, shop.customers);
     const fresh = new Map();
     if (!asked.length) return { fresh, sum: { asked: 0, good: 0, held: 0, failed: 0 } };
-    const items = [];
-    for (let i = 0; i < asked.length; i += 60) {
-      const out = await cloud.invoke("mail", { action: "verify", addresses: asked.slice(i, i + 60).map((a) => ({ id: a.id, to: a.to })) });
-      items.push(...((out && out.results) || []));
-    }
+    let items;
+    let uspsBusy = false;
+    if (usps) {
+      /* USPS first. Lob is asked only about what USPS didn't settle: the
+         ones past USPS's hourly limit, and the ones USPS found nothing for
+         (a second opinion before a card is held back). */
+      const round = await uspsRound(asked, verifyAddress, { onProgress: (done, total) => setProgress(`${done} of ${total}`) });
+      uspsBusy = round.busy;
+      let second = [];
+      if (round.left.length && canLob) {
+        try {
+          second = await askLob(round.left);
+        } catch (e) {
+          if (!round.items.length) throw e; // nobody answered at all
+          console.error("Lob second check failed", e);
+        }
+      } else if (!round.items.length && round.left.length) {
+        throw new Error(uspsBusy ? "USPS's hourly limit is used up. Try again in an hour." : "USPS didn't answer");
+      }
+      items = mergeChecks(round.items, second);
+    } else items = await askLob(asked);
     const now = Date.now();
     const byId = new Map(items.map((it) => [String(it.id), it]));
     for (const a of asked) {
@@ -324,11 +355,16 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
     }
     const save = applyChecks(shop.customers, asked, items, now);
     if (save.length) await shop.saveCustomersBulk(save);
-    return { fresh, sum: checkSummary(asked, items) };
+    const sum = checkSummary(asked, items);
+    return { fresh, sum: { ...sum, byUsps: items.filter((it) => it.by === "usps").length, uspsBusy } };
   };
-  const sumText = (s) => `${s.asked} address${s.asked === 1 ? "" : "es"} checked: ${s.good} good${s.held ? `, ${s.held} held back` : ""}${s.failed ? `, ${s.failed} couldn't be checked` : ""}`;
+  const sumText = (s) =>
+    `${s.asked} address${s.asked === 1 ? "" : "es"} checked: ${s.good} good${s.held ? `, ${s.held} held back` : ""}${s.failed ? `, ${s.failed} couldn't be checked` : ""}` +
+    (s.byUsps ? ` (${s.byUsps === s.asked - s.failed ? "all" : s.byUsps} by USPS)` : "") +
+    (s.uspsBusy && s.failed ? ". USPS's hourly limit is used up; check the rest in an hour." : "");
   const checkNow = async () => {
     setBusy("check");
+    setProgress("");
     try {
       const { sum } = await runCheck(batch);
       flash(sumText(sum), sum.held ? "out" : "in");
@@ -585,7 +621,7 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
           </Field>
           <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "4px 0 12px" }}>
             <input type="checkbox" checked={m.verify !== false} onChange={(e) => setM({ ...m, verify: e.target.checked })} />
-            Check each address with Lob before mailing, and hold back the ones USPS can't deliver to
+            Check each address {usps ? "with USPS" : "with Lob"} before mailing, and hold back the ones USPS can't deliver to
           </label>
           <button className="btn primary" onClick={saveSettings}>
             Save
@@ -601,7 +637,11 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
       </p>
       {verifyOn && (
         <p className="legalNote" style={{ marginTop: 0 }}>
-          <b>Address check:</b> before a card is mailed, Lob checks its address against the Postal Service's records. An address USPS doesn't deliver to, one missing its apartment number, or one
+          <b>Address check:</b> before a card is mailed,{" "}
+          {usps
+            ? "its address is checked with USPS, using your shop's own USPS address check. Where USPS finds nothing for an address, Lob is asked as well before the card is held back."
+            : "Lob checks its address against the Postal Service's records."}{" "}
+          An address USPS doesn't deliver to, one missing its apartment number, or one
           listed as vacant is held back and not charged; fix it on the customer and it is checked again. Each address is checked once and remembered for six months. It can't tell that someone has
           moved away from a good address, so some cards will still come back.
         </p>
@@ -629,8 +669,13 @@ export function Postcards({ shop, cfg, saveCfg, flash }) {
           {busy === "proof" ? "Making proof…" : `Free proof of the ${STEP_LABELS[view]} (PDF)`}
         </button>
         {verifyOn && (
-          <button className="btn" disabled={!!busy || !unchecked || !status || !status.hasLive} onClick={checkNow} title="Asks Lob whether the Postal Service delivers to each address. Counts against your Lob plan's address checks.">
-            {busy === "check" ? "Checking…" : unchecked ? `Check ${unchecked} address${unchecked === 1 ? "" : "es"}` : "Addresses checked"}
+          <button
+            className="btn"
+            disabled={!!busy || !unchecked || !canCheck}
+            onClick={checkNow}
+            title={usps ? "Asks USPS whether it delivers to each address." : "Asks Lob whether the Postal Service delivers to each address. Counts against your Lob plan's address checks."}
+          >
+            {busy === "check" ? `Checking${progress ? ` ${progress}` : ""}…` : unchecked ? `Check ${unchecked} address${unchecked === 1 ? "" : "es"}${usps ? " with USPS" : ""}` : "Addresses checked"}
           </button>
         )}
         <button className="btn primary" disabled={!!busy || !chosen.length || !status || !status.hasLive} onClick={() => setConfirm(true)}>

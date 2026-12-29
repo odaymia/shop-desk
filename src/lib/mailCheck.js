@@ -1,13 +1,16 @@
-/* Checking a mailing address before a postcard is paid for. Lob (who
-   prints and mails the cards) asks the Postal Service's records whether an
-   address can be delivered to; the "mail" Edge Function makes the call and
-   this reads the answer. Pure: no React, no storage.
+/* Checking a mailing address before a postcard is paid for. Where the shop
+   has its own USPS address checking set up (the "address" Edge Function),
+   the Postal Service is asked directly. Otherwise Lob (who prints and mails
+   the cards) asks the Postal Service's records through the "mail" function.
+   Both answers are turned into the same record and judged the same way.
+   Pure: no React, no storage (uspsRound is handed the function that asks).
 
    The answer is kept on the customer (`mailCheck`) with the address it was
    for, so an address is only checked again when it changes or the answer
    is six months old:
-     { key, d, vacant, at }
-   `d` is Lob's `deliverability`:
+     { key, d, vacant, at, by }
+   `by` is "usps" when the Postal Service was asked directly. `d` is Lob's
+   `deliverability`, which a USPS answer is translated into:
      deliverable                    USPS delivers here
      deliverable_unnecessary_unit   delivers; the unit number isn't needed
      deliverable_incorrect_unit     the building, but not that unit
@@ -52,7 +55,73 @@ const KNOWN = ["deliverable", "deliverable_unnecessary_unit", "deliverable_incor
    couldn't check that address (it is then asked again next time). */
 export function readCheck(item, now = Date.now()) {
   if (!item || !item.ok || !KNOWN.includes(item.deliverability)) return null;
-  return { key: String(item.id || ""), d: item.deliverability, vacant: !!item.vacant, at: now };
+  const rec = { key: String(item.id || ""), d: item.deliverability, vacant: !!item.vacant, at: now };
+  if (item.by) rec.by = String(item.by);
+  return rec;
+}
+
+/* ---------- asking USPS directly ---------- */
+/* a postcard's address → what the USPS check takes */
+export const uspsQuery = (to) => ({ street: [to.address_line1, to.address_line2].filter(Boolean).join(" "), city: to.address_city, state: to.address_state, zip: to.address_zip });
+
+/* What USPS said about one address (fromUsps in src/lib/uspsAddress.js) →
+   the same kind of answer Lob gives, or null when USPS gave no verdict.
+   USPS's delivery-point verdict: Y it has the address, D the building but
+   the unit number is missing, S the building but not that unit, N nothing.
+
+   `doubt` marks "USPS found nothing". That is usually a bad address, but it
+   is also what comes back when USPS can't make sense of how the address
+   was written, so the caller gets a second opinion where it can before a
+   card is held back for it. */
+export function itemFromUsps(id, result) {
+  if (!result || result.busy) return null;
+  if (!result.found || result.dpv === "N") return { id, ok: true, deliverability: "undeliverable", vacant: false, by: "usps", doubt: true };
+  const d = { Y: "deliverable", D: "deliverable_missing_unit", S: "deliverable_incorrect_unit" }[result.dpv];
+  if (!d) return null;
+  return { id, ok: true, deliverability: d, vacant: !!result.vacant, by: "usps" };
+}
+
+/* Ask USPS about each address (`asked` is what toCheck returned; `verify`
+   takes { street, city, state, zip } and resolves to what fromUsps returns,
+   or { busy: true } once USPS's hourly limit is used up). A few at a time.
+   Stops asking as soon as USPS says busy.
+
+   → { items, left, busy }: `items` are USPS's answers; `left` are the
+   addresses still wanting an answer from someone else, the ones USPS
+   wasn't asked about or couldn't judge, and the ones it found nothing for. */
+export async function uspsRound(asked, verify, { workers = 4, onProgress } = {}) {
+  const items = [];
+  const left = [];
+  let next = 0;
+  let done = 0;
+  let busy = false;
+  const work = async () => {
+    while (!busy && next < asked.length) {
+      const a = asked[next++];
+      let r = null;
+      try {
+        r = await verify(uspsQuery(a.to));
+      } catch {
+        r = null; // this one couldn't be asked; someone else may know
+      }
+      if (r && r.busy) busy = true;
+      const item = itemFromUsps(a.id, r);
+      if (item) items.push(item);
+      if (!item || item.doubt) left.push(a);
+      if (onProgress) onProgress(++done, asked.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(workers, asked.length)) }, work));
+  for (; next < asked.length; next++) left.push(asked[next]);
+  return { items, left, busy };
+}
+
+/* USPS's answers with a second round laid over them: where the second
+   round (Lob) has a verdict for an address, it is the one kept. */
+export function mergeChecks(first, second) {
+  const out = new Map((first || []).map((it) => [String(it.id), it]));
+  for (const it of second || []) if (readCheck(it, 0)) out.set(String(it.id), it);
+  return [...out.values()];
 }
 
 /* What to do with a card, given its address check:
